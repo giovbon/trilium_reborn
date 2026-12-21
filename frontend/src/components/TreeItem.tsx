@@ -16,6 +16,7 @@ interface Props {
   onCreateChild: (parentId: string) => Promise<void>;
   onMoveBranch: (branchId: string, parentId: string | null, position?: number) => Promise<void>;
   onLinkSelected: (parentId: string, parentTitle: string) => Promise<void>;
+  onUnlinkBranch: (branchId: string) => Promise<void>;
 }
 
 export default function TreeItem(props: Props) {
@@ -77,6 +78,20 @@ export default function TreeItem(props: Props) {
     props.onExpandedChange(props.node.branchId, true);
   }
 
+  async function unlinkThisLocation(event: MouseEvent) {
+    event.stopPropagation();
+    try {
+      await props.onUnlinkBranch(props.node.branchId);
+    } catch {
+      // The App already displays the API error in the editor status area.
+    }
+  }
+
+  async function unlinkChildLocation(branchId: string) {
+    await props.onUnlinkBranch(branchId);
+    await loadChildren();
+  }
+
   return (
     <li class="tree-item">
       <div
@@ -133,6 +148,13 @@ export default function TreeItem(props: Props) {
               }}
             >↓</button>
           </Show>
+          <button
+            class="tree-action tree-unlink-action"
+            type="button"
+            title="Remover somente esta localização; a nota continuará salva"
+            aria-label={`Desvincular "${nodeTitle()}" desta localização`}
+            onClick={unlinkThisLocation}
+          >Desvincular</button>
           <Show when={props.selectedId() && props.selectedId() !== props.node.noteId}>
             <button
               class="tree-action tree-link-action"
@@ -167,6 +189,7 @@ export default function TreeItem(props: Props) {
                 onCreateChild={props.onCreateChild}
                 onMoveBranch={props.onMoveBranch}
                 onLinkSelected={props.onLinkSelected}
+                onUnlinkBranch={unlinkChildLocation}
               />
             )}
           </For>
