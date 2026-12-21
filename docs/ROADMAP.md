@@ -18,8 +18,8 @@
 - [x] Desvincular uma localização sem apagar a nota; a última localização é protegida pela API.
 - [x] Lixeira com listagem e restauração de notas excluídas logicamente.
 - [x] Autossalvamento com debounce (800 ms), gravação antes de trocar/excluir nota e controle otimista de concorrência (`updatedAt`).
-- [ ] Paginação e limites explícitos nas APIs.
-- [ ] Melhor tratamento de erros e logging estruturado.
+- [x] Paginação e limites explícitos nas APIs, com `limit`/`offset` e metadados de página.
+- [x] Erros JSON padronizados com ID de requisição, limites de entrada, recuperação de panic e logging HTTP estruturado em JSON.
 
 ## Marco 2 — Conteúdo e edição
 
