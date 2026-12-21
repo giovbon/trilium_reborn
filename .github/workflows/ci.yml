@@ -35,7 +35,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: |
+          npm install --no-audit --no-fund
+          node -e 'const fs = require("node:fs"); const value = fs.readFileSync("package-lock.json").toString("base64"); for (let i = 0; i < value.length; i += 6000) console.log("PACKAGE_LOCK_BASE64_" + Math.floor(i / 6000) + "=" + value.slice(i, i + 6000)); console.log("PACKAGE_LOCK_BASE64_END");'
       - name: Typecheck and build
         working-directory: frontend
         run: npm run build

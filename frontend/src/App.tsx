@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { APIError, api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
+import RichTextEditor from "./components/RichTextEditor";
 
 export default function App() {
   const [rootNodes, setRootNodes] = createSignal<TreeNodeData[]>([]);
@@ -12,6 +13,7 @@ export default function App() {
   const [note, setNote] = createSignal<Note | null>(null);
   const [title, setTitle] = createSignal("");
   const [content, setContent] = createSignal("");
+  const [richDocument, setRichDocument] = createSignal<import("./api").ProseMirrorDocument | null>(null);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [searchResults, setSearchResults] = createSignal<SearchResult[] | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -118,16 +120,16 @@ export default function App() {
 
     const session = noteSession;
     const revision = editRevision;
-    const snapshot = { title: title(), content: content() };
+    const snapshot = { title: title(), content: content(), document: richDocument() };
     setSaveState("saving");
     setMessage("");
 
     const task = (async () => {
       try {
-        const saved = await api.updateNote(current.id, {
-          ...snapshot,
-          expectedUpdatedAt: current.updatedAt,
-        });
+        const payload = snapshot.document
+          ? { title: snapshot.title, document: snapshot.document, expectedUpdatedAt: current.updatedAt }
+          : { title: snapshot.title, content: snapshot.content, expectedUpdatedAt: current.updatedAt };
+        const saved = await api.updateNote(current.id, payload);
         if (session === noteSession && selectedId() === current.id) {
           setNote(saved);
           setTitleOverrides((items) => ({ ...items, [saved.id]: saved.title }));
@@ -200,6 +202,7 @@ export default function App() {
     setNote(remote);
     setTitle(remote.title);
     setContent(remote.content);
+    setRichDocument(remote.document ?? null);
     setTitleOverrides((items) => ({ ...items, [remote.id]: remote.title }));
     setConflictRemote(null);
     editRevision = 0;
@@ -225,6 +228,7 @@ export default function App() {
       setNote(result);
       setTitle(result.title);
       setContent(result.content);
+      setRichDocument(result.document ?? null);
       setAttributes(loadedAttributes);
       setConflictRemote(null);
       setSaveState("saved");
@@ -244,7 +248,7 @@ export default function App() {
       const created = await api.createNote({
         title: "Nova nota",
         type: "text",
-        content: "",
+        document: { type: "doc", content: [{ type: "paragraph" }] },
         parentId,
       });
       if (!parentId) await refreshRoot();
@@ -275,6 +279,7 @@ export default function App() {
       setSelectedId(null);
       setTitle("");
       setContent("");
+      setRichDocument(null);
       setAttributes([]);
       setConflictRemote(null);
       setSaveState("saved");
@@ -523,14 +528,23 @@ export default function App() {
             <article class="note-editor">
               <input class="title-input" aria-label="Título da nota" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); markDirty(); }} />
               <div class="note-meta">{note()?.updatedAt ? `Última atualização: ${new Date(note()!.updatedAt).toLocaleString("pt-BR")}` : ""}</div>
-              <textarea
-                class="content-input"
-                aria-label="Conteúdo da nota"
-                placeholder="Comece a escrever..."
-                value={content()}
-                onInput={(event) => { setContent(event.currentTarget.value); markDirty(); }}
-                spellcheck={true}
-              />
+              <Show when={note()?.type === "text"} fallback={
+                <textarea
+                  class="content-input"
+                  aria-label="Conteúdo da nota"
+                  placeholder="Comece a escrever..."
+                  value={content()}
+                  onInput={(event) => { setContent(event.currentTarget.value); markDirty(); }}
+                  spellcheck={true}
+                />
+              }>
+                <RichTextEditor
+                  noteId={note()?.id ?? ""}
+                  document={richDocument()}
+                  text={content()}
+                  onChange={(document) => { setRichDocument(document); markDirty(); }}
+                />
+              </Show>
               <section class="attributes-panel">
                 <div class="attributes-heading">
                   <span>ATRIBUTOS</span>

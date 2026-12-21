@@ -9,7 +9,7 @@ Uma reconstrução independente, browser-only, inspirada no modelo funcional do 
 - **Backend:** Go 1.23+, `net/http` (roteamento padrão), `database/sql`.
 - **Banco:** SQLite via `modernc.org/sqlite` (sem CGO), WAL e FTS5.
 - **Frontend:** SolidJS 2 + TypeScript + Vite.
-- **Editor atual:** textarea simples. O backend já suporta documentos ProseMirror v1; a integração visual do TipTap vem na etapa seguinte.
+- **Editor:** TipTap 3 integrado diretamente ao SolidJS, sem React, com documentos ProseMirror v1.
 - **Sem:** Electron, Capacitor, mobile, IA, serviços externos ou servidor de busca separado.
 
 ## Requisitos
@@ -67,6 +67,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
+- Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, código em linha/bloco, listas, citações e linha horizontal; autossalvamento e controle de conflito preservados.
 - Schema de documento ProseMirror v1 validado no backend, com armazenamento separado e compatibilidade com notas de texto existentes.
 - Paginação com limites explícitos nas listagens, metadados nos cabeçalhos e consumo paginado pelo frontend.
 - Limites de tamanho para requisições e conteúdo de notas, erros JSON padronizados com ID de requisição e logs estruturados.
@@ -136,7 +137,7 @@ Erros seguem o envelope `{"error":{"code":"...","message":"...","requestId":"...
 3. **SQLite é a fonte da verdade.** Não há uma cópia integral da base em memória.
 4. **A árvore é carregada sob demanda.** A primeira consulta retorna somente filhos diretos; expandir um item faz outra consulta.
 5. **Sem autenticação na primeira versão.** O servidor escuta apenas em `127.0.0.1`. Não o exponha à rede antes de implementar autenticação e proteção de acesso.
-6. **Conteúdo rico usa ProseMirror JSON v1.** Notas antigas permanecem em texto simples; a API armazena o documento e mantém uma projeção textual para pesquisa. A interface ainda usa textarea até a integração do TipTap. Consulte [docs/DOCUMENT-FORMAT.md](docs/DOCUMENT-FORMAT.md) para a especificação e o contrato HTTP.
+6. **Conteúdo rico usa ProseMirror JSON v1.** Notas antigas permanecem em texto simples; a API armazena o documento e mantém uma projeção textual para pesquisa. A interface usa TipTap em notas de texto; notas de código continuam em textarea até a integração do CodeMirror. Consulte [docs/DOCUMENT-FORMAT.md](docs/DOCUMENT-FORMAT.md) para a especificação e o contrato HTTP.
 
 ## Estrutura
 
@@ -159,4 +160,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há editor rico integrado, histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há editor dedicado para código (CodeMirror), histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.

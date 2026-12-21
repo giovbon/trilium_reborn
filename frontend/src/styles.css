@@ -143,3 +143,33 @@ kbd { padding: 2px 5px; border: 1px solid #363e49; border-radius: 4px; color: #7
 .save-dirty { color: #d6b77b; }
 .save-saving { color: #9eb7d0; }
 .save-error, .save-conflict { color: var(--danger); }
+
+/* TipTap rich-text editor */
+.rich-editor { margin-top: 30px; }
+.rich-editor-toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-height: 39px; margin-bottom: 12px; padding: 4px 6px; border: 1px solid #2b323d; border-radius: 8px; background: #171b22; }
+.editor-tool { display: inline-grid; place-items: center; min-width: 28px; height: 27px; padding: 0 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #aab4c0; font-size: 11px; cursor: pointer; }
+.editor-tool:hover { border-color: #394450; background: #202630; color: #e5eaf0; }
+.editor-tool.active { border-color: #456453; background: #26352f; color: #c5e0d2; }
+.editor-tool-bold { font-weight: 800; }
+.editor-tool-italic { font-style: italic; }
+.editor-tool-strike { text-decoration: line-through; }
+.editor-tool-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; }
+.editor-tool-separator { width: 1px; height: 18px; margin: 0 3px; background: #303844; }
+.editor-tool-spacer { flex: 1; }
+.rich-editor-surface { min-height: 54vh; color: #c4cbd4; font-size: 14px; line-height: 1.85; }
+.tiptap-content { min-height: 54vh; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tiptap-content > *:first-child { margin-top: 0; }
+.tiptap-content p { margin: 0 0 12px; }
+.tiptap-content h1, .tiptap-content h2, .tiptap-content h3, .tiptap-content h4, .tiptap-content h5, .tiptap-content h6 { margin: 22px 0 10px; color: #e3e9ed; line-height: 1.35; letter-spacing: -.025em; }
+.tiptap-content h1 { font-size: 28px; }
+.tiptap-content h2 { font-size: 23px; }
+.tiptap-content h3 { font-size: 19px; }
+.tiptap-content ul, .tiptap-content ol { padding-left: 26px; margin: 8px 0 14px; }
+.tiptap-content li { padding-left: 3px; }
+.tiptap-content blockquote { margin: 14px 0; padding: 3px 0 3px 15px; border-left: 3px solid #557967; color: #9eabb7; }
+.tiptap-content pre { overflow-x: auto; margin: 14px 0; padding: 13px 15px; border: 1px solid #303946; border-radius: 7px; background: #141920; color: #d4dce4; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+.tiptap-content code { padding: 2px 4px; border-radius: 4px; background: #252d37; color: #d5c59f; font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.tiptap-content pre code { padding: 0; background: transparent; color: inherit; }
+.tiptap-content hr { margin: 22px 0; border: 0; border-top: 1px solid #3a4552; }
+.tiptap-content p.is-editor-empty:first-child::before { float: left; height: 0; color: #5c6775; content: 'Comece a escrever...'; pointer-events: none; }
+.tiptap-content > *:last-child { margin-bottom: 0; }

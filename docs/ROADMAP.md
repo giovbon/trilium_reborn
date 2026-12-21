@@ -24,7 +24,7 @@
 ## Marco 2 — Conteúdo e edição
 
 - [x] Definir schema de documento persistido v1 compatível com ProseMirror, com validação e projeção textual para pesquisa.
-- [ ] TipTap/ProseMirror integrado sem dependência React.
+- [x] TipTap/ProseMirror integrado sem dependência React, com toolbar e autosave de documentos v1.
 - [ ] CodeMirror para notas de código.
 - [ ] Links internos e backlinks.
 - [ ] Renderização segura de conteúdo.

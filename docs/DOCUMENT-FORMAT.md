@@ -86,7 +86,7 @@ A API valida o documento antes de persistir:
 - Nível de título, início de lista e linguagem de código são validados.
 - HTML arbitrário, nós desconhecidos, marcas desconhecidas e atributos não reconhecidos são rejeitados.
 
-O frontend deverá renderizar a estrutura por meio do schema do TipTap, nunca inserindo HTML arbitrário vindo do banco. Links, tabelas, imagens, anexos e nós customizados ficam fora da versão 1; serão adicionados por extensões e uma nova versão do schema, com regras de segurança e migração próprias.
+O frontend renderiza e edita a estrutura por meio do schema do TipTap 3, nunca inserindo HTML arbitrário vindo do banco. O StarterKit é configurado com `link` e `underline` desativados para manter a saída dentro do subconjunto aceito pela API v1. Links, tabelas, imagens, anexos e nós customizados ficam fora da versão 1; serão adicionados por extensões e uma nova versão do schema, com regras de segurança e migração próprias.
 
 ## Contrato HTTP
 
