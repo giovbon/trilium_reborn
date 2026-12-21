@@ -72,3 +72,51 @@ func createTestNote(t *testing.T, handler http.Handler, title string, parentID *
 func fstestMapFS() fstest.MapFS {
 	return fstest.MapFS{}
 }
+
+
+func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "update-note.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	note := createTestNote(t, handler, "Before", nil)
+
+	body, err := json.Marshal(map[string]string{
+		"title":   "After",
+		"content": "This content must persist.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPatch, "/api/notes/"+note.ID, bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("update status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	var updated Note
+	if err := json.Unmarshal(response.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("decode updated note: %v", err)
+	}
+	if updated.Title != "After" || updated.Content != "This content must persist." {
+		t.Fatalf("updated note = %#v; title/content were not persisted", updated)
+	}
+
+	getRequest := httptest.NewRequest(http.MethodGet, "/api/notes/"+note.ID, nil)
+	getResponse := httptest.NewRecorder()
+	handler.ServeHTTP(getResponse, getRequest)
+	if getResponse.Code != http.StatusOK {
+		t.Fatalf("get after update status = %d; body = %s", getResponse.Code, getResponse.Body.String())
+	}
+	var loaded Note
+	if err := json.Unmarshal(getResponse.Body.Bytes(), &loaded); err != nil {
+		t.Fatalf("decode loaded note: %v", err)
+	}
+	if loaded.Title != "After" || loaded.Content != "This content must persist." {
+		t.Fatalf("reloaded note = %#v; persisted values differ", loaded)
+	}
+}
