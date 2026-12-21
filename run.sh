@@ -268,7 +268,7 @@ log "Conferindo dependências Go..."
 )
 
 log "Conferindo dependências JavaScript..."
-if [[ ! -d "$FRONTEND_DIR/node_modules" || ! -f "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package.json" -nt "$FRONTEND_DIR/package-lock.json" ]]; then
+if [[ ! -d "$FRONTEND_DIR/node_modules" || ! -f "$FRONTEND_DIR/node_modules/.package-lock.json" || ! -f "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package.json" -nt "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package-lock.json" -nt "$FRONTEND_DIR/node_modules/.package-lock.json" ]]; then
   (
     cd "$FRONTEND_DIR"
     npm install --no-audit --no-fund
