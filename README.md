@@ -56,7 +56,8 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 ## O que já funciona
 
 - Criar notas na raiz ou como filhas de outra nota.
-- Abrir, editar e salvar título e conteúdo.
+- Abrir e editar notas com autossalvamento após 800 ms sem digitação; o botão Salvar agora continua disponível para gravação imediata.
+- Controle otimista de versão: gravações baseadas em conteúdo desatualizado são rejeitadas e permitem escolher entre manter a versão local ou carregar a versão remota.
 - Listar a árvore sob demanda, carregando filhos somente ao expandir um nó.
 - Mover ramificações para outro pai por arrastar e soltar; mover para a raiz pelo alvo da seção NOTAS.
 - Reordenar irmãos pelos controles de subir/descer.
@@ -79,7 +80,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | POST | `/api/notes/{id}/restore` | Restaurar uma nota; cria localização na raiz se necessário |
 | POST | `/api/notes` | Criar nota; `parentId` opcional |
 | GET | `/api/notes/{id}` | Obter nota |
-| PATCH | `/api/notes/{id}` | Atualizar título/conteúdo/tipo |
+| PATCH | `/api/notes/{id}` | Atualizar título/conteúdo/tipo; `expectedUpdatedAt` protege contra sobrescrita concorrente |
 | DELETE | `/api/notes/{id}` | Excluir logicamente |
 | POST | `/api/branches` | Associar nota existente a outro pai (clone por referência) |
 | PATCH | `/api/branches/{id}` | Mover ou reordenar uma ramificação |
