@@ -141,6 +141,17 @@ export default function App() {
     }
   }
 
+  async function unlinkBranch(branchId: string) {
+    try {
+      await api.deleteBranch(branchId);
+      await refreshRoot();
+      setMessage("Localização removida. A nota e seu conteúdo foram mantidos.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível desvincular esta localização");
+      throw error;
+    }
+  }
+
   async function addAttribute(event: SubmitEvent) {
     event.preventDefault();
     const current = note();
@@ -258,6 +269,7 @@ export default function App() {
                       onCreateChild={createNote}
                       onMoveBranch={moveBranch}
                       onLinkSelected={linkSelectedNote}
+                      onUnlinkBranch={unlinkBranch}
                     />
                   )}
                 </For>
