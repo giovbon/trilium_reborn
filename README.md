@@ -67,7 +67,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo.
-- SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
+- Paginação com limites explícitos nas listagens, metadados nos cabeçalhos e consumo paginado pelo frontend.\n- Limites de tamanho para requisições e conteúdo de notas, erros JSON padronizados com ID de requisição e logs estruturados.\n- SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
 
 ## API inicial
 
@@ -89,6 +89,20 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
 | DELETE | `/api/attributes/{id}` | Remover atributo |
 | GET | `/api/search?q=<termo>` | Pesquisa FTS5 |
+
+### Paginação, limites e erros
+
+As listagens de árvore, lixeira, atributos e pesquisa aceitam os parâmetros `limit` e `offset`. As respostas continuam sendo arrays JSON para manter a compatibilidade com o frontend. A paginação é informada nos cabeçalhos:
+
+- `X-Total-Count`: quantidade total de registros que correspondem à consulta.
+- `X-Limit` e `X-Offset`: tamanho e posição da página retornada.
+- `X-Has-More`: indica se há outra página.
+
+Os padrões são 100 itens por página (50 na pesquisa); o máximo é 500 itens por página e o offset máximo é 1.000.000. Exemplo: `/api/tree?parentId=<id>&limit=100&offset=100`.
+
+Limites de entrada: corpo JSON de até 8 MiB, conteúdo individual de nota de até 4 MiB, consulta de pesquisa de até 256 bytes, título de até 500 bytes, tipo de nota de até 40 bytes, nome de atributo de até 200 bytes e valor de atributo de até 4.000 bytes. JSON malformado, com campos desconhecidos ou com mais de um valor é rejeitado.
+
+Erros seguem o envelope `{"error":{"code":"...","message":"...","requestId":"..."}}`. O mesmo identificador é enviado no cabeçalho `X-Request-ID`, facilitando relacionar a resposta com os logs. O backend emite logs estruturados em JSON no stdout, com método, caminho (sem query string), status HTTP, bytes, duração e identificador da requisição.
 
 ### Exemplo: criar nota
 
