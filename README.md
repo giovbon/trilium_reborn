@@ -61,6 +61,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Mover ramificações para outro pai por arrastar e soltar; mover para a raiz pelo alvo da seção NOTAS.
 - Reordenar irmãos pelos controles de subir/descer.
 - Vincular a nota aberta em outro local (clone por referência, sem duplicar o conteúdo).
+- Desvincular uma localização sem apagar a nota; a API impede remover a última localização e perder o acesso pela árvore.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
 - Excluir notas logicamente (soft delete).
@@ -80,7 +81,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | DELETE | `/api/notes/{id}` | Excluir logicamente |
 | POST | `/api/branches` | Associar nota existente a outro pai (clone por referência) |
 | PATCH | `/api/branches/{id}` | Mover ou reordenar uma ramificação |
-| DELETE | `/api/branches/{id}` | Remover uma relação sem excluir a nota |
+| DELETE | `/api/branches/{id}` | Remover uma localização; a última é protegida com HTTP 409 |
 | GET | `/api/notes/{id}/attributes` | Listar atributos |
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
 | DELETE | `/api/attributes/{id}` | Remover atributo |
