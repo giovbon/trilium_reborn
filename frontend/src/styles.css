@@ -120,3 +120,19 @@ kbd { padding: 2px 5px; border: 1px solid #363e49; border-radius: 4px; color: #7
 
 .tree-unlink-action { flex-basis: 64px; width: 64px; color: var(--danger); font-size: 9px; font-weight: 600; }
 .tree-unlink-action:hover { background: #3a292c; color: #f0aaaa; }
+
+
+.sidebar-nav { display: flex; gap: 5px; margin: -5px 4px 13px; padding: 3px; border: 1px solid #252c35; border-radius: 7px; background: #11151b; }
+.sidebar-nav-button { display: flex; align-items: center; justify-content: center; flex: 1; gap: 7px; min-height: 29px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: #84909f; font-size: 11px; cursor: pointer; }
+.sidebar-nav-button:hover { background: #202630; color: #cbd4dd; }
+.sidebar-nav-button.active { background: #26352f; color: #c5e0d2; }
+.sidebar-nav-count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #2a323d; color: #aab5c2; font-size: 9px; }
+.trash-view { overflow-y: auto; min-height: 0; }
+.trash-list { display: flex; flex-direction: column; gap: 5px; }
+.trash-entry { display: flex; align-items: center; gap: 8px; padding: 8px 7px 8px 10px; border: 1px solid transparent; border-radius: 6px; }
+.trash-entry:hover { border-color: #303946; background: #1b2028; }
+.trash-entry-main { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 4px; }
+.trash-entry-title { overflow: hidden; color: #c4cbd4; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.trash-entry-meta { color: #748090; font-size: 9px; }
+.trash-restore { flex: 0 0 auto; min-height: 25px; padding: 0 8px; border: 1px solid #3b5548; border-radius: 5px; background: #1b2821; color: #a9d1bb; font-size: 10px; cursor: pointer; }
+.trash-restore:hover { border-color: #5d8a70; background: #25372c; }
