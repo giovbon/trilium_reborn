@@ -27,9 +27,12 @@ export default function TreeItem(props: Props) {
   const expanded = () => props.expandedBranches().has(props.node.branchId);
   const nodeTitle = () => props.titleOverrides()[props.node.noteId] ?? props.node.title;
 
-  createEffect(() => {
-    if (expanded() && !loaded() && !loading()) void loadChildren();
-  });
+  createEffect(
+    () => expanded(),
+    (isExpanded) => {
+      if (isExpanded && !loaded() && !loading()) void loadChildren();
+    },
+  );
 
   async function loadChildren() {
     setLoading(true);
