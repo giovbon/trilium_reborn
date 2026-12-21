@@ -540,12 +540,23 @@ export default function App() {
               <input class="title-input" aria-label="Título da nota" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); markDirty(); }} />
               <div class="note-meta">{note()?.updatedAt ? `Última atualização: ${new Date(note()!.updatedAt).toLocaleString("pt-BR")}` : ""}</div>
               <Show when={note()?.type === "text"} fallback={
-                <CodeMirrorEditor
-                  noteId={note()?.id ?? ""}
-                  title={title()}
-                  value={content()}
-                  onChange={(value) => { setContent(value); markDirty(); }}
-                />
+                <Show when={note()?.type === "code"} fallback={
+                  <textarea
+                    class="content-input"
+                    aria-label="Conteúdo da nota"
+                    placeholder="Comece a escrever..."
+                    value={content()}
+                    onInput={(event) => { setContent(event.currentTarget.value); markDirty(); }}
+                    spellcheck={true}
+                  />
+                }>
+                  <CodeMirrorEditor
+                    noteId={note()?.id ?? ""}
+                    title={title()}
+                    value={content()}
+                    onChange={(value) => { setContent(value); markDirty(); }}
+                  />
+                </Show>
               }>
                 <RichTextEditor
                   noteId={note()?.id ?? ""}
