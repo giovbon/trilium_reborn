@@ -1,0 +1,21 @@
+# Go
+/backend/notes-core
+/backend/notes-core.exe
+/backend/*.db
+/backend/*.db-shm
+/backend/*.db-wal
+/backend/tmp/
+
+# Frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
+
+# App data and builds
+/data/
+/dist/
+*.log
+.DS_Store
+
+# Runtime launcher files
+/.run/

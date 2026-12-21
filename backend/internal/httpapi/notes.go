@@ -1,0 +1,220 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type Note struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Type      string `json:"type"`
+	MIME      string `json:"mime"`
+	Content   string `json:"content"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type createNoteRequest struct {
+	Title    string  `json:"title"`
+	Type     string  `json:"type"`
+	Content  string  `json:"content"`
+	ParentID *string `json:"parentId"`
+}
+
+type updateNoteRequest struct {
+	Title   *string `json:"title"`
+	Type    *string `json:"type"`
+	Content *string `json:"content"`
+}
+
+func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var note Note
+	err := s.db.QueryRowContext(r.Context(), `
+		SELECT id, title, type, mime, content, created_at, updated_at
+		FROM notes WHERE id = ? AND is_deleted = 0`, id,
+	).Scan(&note.ID, &note.Title, &note.Type, &note.MIME, &note.Content, &note.CreatedAt, &note.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not load note")
+		return
+	}
+	writeJSON(w, http.StatusOK, note)
+}
+
+func (s *Server) createNote(w http.ResponseWriter, r *http.Request) {
+	var req createNoteRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.ParentID != nil && *req.ParentID == "" {
+		req.ParentID = nil
+	}
+	req.Title = strings.TrimSpace(req.Title)
+	if req.Title == "" {
+		req.Title = "Untitled"
+	}
+	if req.Type == "" {
+		req.Type = "text"
+	}
+	if len(req.Title) > 500 || len(req.Type) > 40 {
+		writeError(w, http.StatusBadRequest, "invalid_note", "Title or type is too long")
+		return
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	id, err := newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "id_error", "Could not generate note ID")
+		return
+	}
+	branchID, err := newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "id_error", "Could not generate branch ID")
+		return
+	}
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not start transaction")
+		return
+	}
+	defer tx.Rollback()
+
+	if req.ParentID != nil && *req.ParentID != "" {
+		var active int
+		if err := tx.QueryRowContext(r.Context(), `SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0`, *req.ParentID).Scan(&active); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "parent_not_found", "Parent note not found")
+			} else {
+				writeError(w, http.StatusInternalServerError, "database_error", "Could not validate parent note")
+			}
+			return
+		}
+	}
+
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO notes(id, title, type, mime, content, created_at, updated_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?)`, id, req.Title, req.Type, defaultMIME(req.Type), req.Content, now, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not create note")
+		return
+	}
+	position, err := nextPosition(r.Context(), tx, req.ParentID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not order note")
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO branches(id, parent_id, child_id, position, created_at)
+		VALUES(?, ?, ?, ?, ?)`, branchID, nullableParent(req.ParentID), id, position, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not add note to tree")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not save note")
+		return
+	}
+
+	note := Note{ID: id, Title: req.Title, Type: req.Type, MIME: defaultMIME(req.Type), Content: req.Content, CreatedAt: now, UpdatedAt: now}
+	writeJSON(w, http.StatusCreated, note)
+}
+
+func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
+	var req updateNoteRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id := r.PathValue("id")
+	sets := make([]string, 0, 3)
+	args := make([]any, 0, 5)
+	if req.Title != nil {
+		title := strings.TrimSpace(*req.Title)
+		if title == "" || len(title) > 500 {
+			writeError(w, http.StatusBadRequest, "invalid_title", "Title must contain between 1 and 500 characters")
+			return
+		}
+		sets = append(sets, "title = ?")
+		args = append(args, title)
+	}
+	if req.Type != nil {
+		if *req.Type == "" || len(*req.Type) > 40 {
+			writeError(w, http.StatusBadRequest, "invalid_type", "Invalid note type")
+			return
+		}
+		sets = append(sets, "type = ?", "mime = ?")
+		args = append(args, *req.Type, defaultMIME(*req.Type))
+	}
+	if req.Content != nil {
+		sets = append(sets, "content = ?")
+		args = append(args, *req.Content)
+	}
+	if len(sets) == 0 {
+		writeError(w, http.StatusBadRequest, "empty_update", "No fields supplied for update")
+		return
+	}
+	sets = append(sets, "updated_at = ?")
+	args = append(args, time.Now().UTC().Format(time.RFC3339Nano), id)
+	query := "UPDATE notes SET " + strings.Join(sets, ", ") + " WHERE id = ? AND is_deleted = 0"
+	result, err := s.db.ExecContext(r.Context(), query, args...)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not update note")
+		return
+	}
+	rows, err := result.RowsAffected()
+	if err != nil || rows == 0 {
+		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+		return
+	}
+	s.getNote(w, r)
+}
+
+func (s *Server) deleteNote(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := s.db.ExecContext(r.Context(), `UPDATE notes SET is_deleted = 1, updated_at = ? WHERE id = ? AND is_deleted = 0`, now, r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not delete note")
+		return
+	}
+	rows, err := result.RowsAffected()
+	if err != nil || rows == 0 {
+		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func nextPosition(ctx context.Context, tx *sql.Tx, parentID *string) (int64, error) {
+	var position int64
+	if parentID == nil || *parentID == "" {
+		err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position) + 1, 0) FROM branches WHERE parent_id IS NULL`).Scan(&position)
+		return position, err
+	}
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position) + 1, 0) FROM branches WHERE parent_id = ?`, *parentID).Scan(&position)
+	return position, err
+}
+
+func nullableParent(parentID *string) any {
+	if parentID == nil || *parentID == "" {
+		return nil
+	}
+	return *parentID
+}
+
+func defaultMIME(noteType string) string {
+	switch noteType {
+	case "code":
+		return "text/plain"
+	case "file":
+		return "application/octet-stream"
+	default:
+		return "text/plain"
+	}
+}

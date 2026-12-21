@@ -1,0 +1,74 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+
+	"example.com/notes-core/backend/internal/database"
+)
+
+func TestNotesBranchesAndCycleProtection(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	static := fs.FS(fstestMapFS())
+	handler := New(db, static)
+
+	rootA := createTestNote(t, handler, "Alpha", nil)
+	rootB := createTestNote(t, handler, "Beta", nil)
+	child := createTestNote(t, handler, "Child", &rootA.ID)
+
+	// The same note may be placed under a second parent without duplicating it.
+	body, _ := json.Marshal(map[string]any{"parentId": rootB.ID, "childId": child.ID})
+	request := httptest.NewRequest(http.MethodPost, "/api/branches", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated && response.Code != http.StatusOK {
+		t.Fatalf("create second parent status = %d, body = %s", response.Code, response.Body.String())
+	}
+
+	// Child -> Alpha would close the existing Alpha -> Child path.
+	body, _ = json.Marshal(map[string]any{"parentId": child.ID, "childId": rootA.ID})
+	request = httptest.NewRequest(http.MethodPost, "/api/branches", bytes.NewReader(body))
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("cycle branch status = %d, want %d; body = %s", response.Code, http.StatusConflict, response.Body.String())
+	}
+}
+
+func createTestNote(t *testing.T, handler http.Handler, title string, parentID *string) Note {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{
+		"title": title, "type": "text", "content": "content for " + title, "parentId": parentID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/notes", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create note %q status = %d; body = %s", title, response.Code, response.Body.String())
+	}
+	var note Note
+	if err := json.Unmarshal(response.Body.Bytes(), &note); err != nil {
+		t.Fatalf("decode created note: %v", err)
+	}
+	return note
+}
+
+// The API integration test does not serve frontend assets, but it supplies an
+// empty FS to exercise the same handler construction used by the real app.
+func fstestMapFS() fstest.MapFS {
+	return fstest.MapFS{}
+}
