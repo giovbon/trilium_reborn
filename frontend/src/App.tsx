@@ -235,6 +235,7 @@ export default function App() {
   }
 
   void refreshRoot();
+  void loadTrash();
 
   return (
     <div class="app-shell">
@@ -267,7 +268,7 @@ export default function App() {
               Lixeira <span class="sidebar-nav-count">{trashItems().length}</span>
             </button>
           </nav>
-          <Show when={sidebarView() === "trash"} fallback={
+          <Show when={sidebarView() !== "trash"} fallback={
             <div class="trash-view">
               <div class="section-caption">NOTAS EXCLUÍDAS</div>
               <Show when={trashItems().length > 0} fallback={<div class="empty-tree">A lixeira está vazia.</div>}>
