@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { APIError, api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 import RichTextEditor from "./components/RichTextEditor";
+import CodeMirrorEditor from "./components/CodeMirrorEditor";
 
 export default function App() {
   const [rootNodes, setRootNodes] = createSignal<TreeNodeData[]>([]);
@@ -529,13 +530,11 @@ export default function App() {
               <input class="title-input" aria-label="Título da nota" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); markDirty(); }} />
               <div class="note-meta">{note()?.updatedAt ? `Última atualização: ${new Date(note()!.updatedAt).toLocaleString("pt-BR")}` : ""}</div>
               <Show when={note()?.type === "text"} fallback={
-                <textarea
-                  class="content-input"
-                  aria-label="Conteúdo da nota"
-                  placeholder="Comece a escrever..."
+                <CodeMirrorEditor
+                  noteId={note()?.id ?? ""}
+                  title={title()}
                   value={content()}
-                  onInput={(event) => { setContent(event.currentTarget.value); markDirty(); }}
-                  spellcheck={true}
+                  onChange={(value) => { setContent(value); markDirty(); }}
                 />
               }>
                 <RichTextEditor

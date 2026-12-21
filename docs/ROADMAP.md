@@ -25,7 +25,7 @@
 
 - [x] Definir schema de documento persistido v1 compatível com ProseMirror, com validação e projeção textual para pesquisa.
 - [x] TipTap/ProseMirror integrado sem dependência React, com toolbar e autosave de documentos v1.
-- [ ] CodeMirror para notas de código.
+- [x] CodeMirror 6 para notas de código, com seleção/detecção de linguagem e texto simples no armazenamento.
 - [ ] Links internos e backlinks.
 - [ ] Renderização segura de conteúdo.
 
