@@ -2,7 +2,7 @@
 
 Uma reconstrução independente, browser-only, inspirada no modelo funcional do TriliumNext. O foco inicial é o núcleo de notas: notas, relações hierárquicas (incluindo múltiplos pais), atributos, pesquisa textual e uma interface web simples.
 
-> Estado: primeira fundação executável. Ainda não é um substituto completo do Trilium.
+> Estado: núcleo inicial em desenvolvimento. Ainda não é um substituto completo do Trilium.
 
 ## Stack
 
@@ -56,11 +56,13 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 ## O que já funciona
 
 - Criar notas na raiz ou como filhas de outra nota.
-- Abrir e editar título e conteúdo.
+- Abrir, editar e salvar título e conteúdo.
 - Listar a árvore sob demanda, carregando filhos somente ao expandir um nó.
-- Vincular uma nota existente a outro pai (modelo de múltiplos pais) pela API.
+- Mover ramificações para outro pai por arrastar e soltar; mover para a raiz pelo alvo da seção NOTAS.
+- Reordenar irmãos pelos controles de subir/descer.
+- Vincular a nota aberta em outro local (clone por referência, sem duplicar o conteúdo).
 - Impedir ciclos na hierarquia.
-- Criar, listar e remover atributos `label` e `relation` pela API.
+- Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
 - Excluir notas logicamente (soft delete).
 - Pesquisa textual FTS5 por título e conteúdo.
 - SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
@@ -76,7 +78,8 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | GET | `/api/notes/{id}` | Obter nota |
 | PATCH | `/api/notes/{id}` | Atualizar título/conteúdo/tipo |
 | DELETE | `/api/notes/{id}` | Excluir logicamente |
-| POST | `/api/branches` | Associar nota existente a outro pai |
+| POST | `/api/branches` | Associar nota existente a outro pai (clone por referência) |
+| PATCH | `/api/branches/{id}` | Mover ou reordenar uma ramificação |
 | DELETE | `/api/branches/{id}` | Remover uma relação sem excluir a nota |
 | GET | `/api/notes/{id}/attributes` | Listar atributos |
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
@@ -135,4 +138,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há editor rico, histórico de versões, lixeira/restauração, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, herança de atributos no frontend, drag-and-drop ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há editor rico, histórico de versões, lixeira/restauração, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
