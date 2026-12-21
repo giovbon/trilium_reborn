@@ -200,6 +200,7 @@ export default function App() {
     setNote(remote);
     setTitle(remote.title);
     setContent(remote.content);
+    setTitleOverrides((items) => ({ ...items, [remote.id]: remote.title }));
     setConflictRemote(null);
     editRevision = 0;
     setSaveState("saved");
