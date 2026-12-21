@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+const maxSearchQueryBytes = 256
+
 type SearchResult struct {
 	NoteID    string `json:"noteId"`
 	Title     string `json:"title"`
@@ -14,16 +16,35 @@ type SearchResult struct {
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
+	page, err := parsePagination(r, searchPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" {
-		writeJSON(w, http.StatusOK, []SearchResult{})
+	if len(query) > maxSearchQueryBytes {
+		writeError(w, http.StatusBadRequest, "search_query_too_long", "Search query must be 256 bytes or fewer")
 		return
 	}
 	match := ftsMatchQuery(query)
 	if match == "" {
+		writePageHeaders(w, page, 0)
 		writeJSON(w, http.StatusOK, []SearchResult{})
 		return
 	}
+
+	const countQuery = `
+		SELECT COUNT(*)
+		FROM notes_fts
+		JOIN notes n ON n.id = notes_fts.note_id
+		WHERE notes_fts MATCH ? AND n.is_deleted = 0
+	`
+	var total int64
+	if err := s.db.QueryRowContext(r.Context(), countQuery, match).Scan(&total); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_search", "Search query could not be parsed")
+		return
+	}
+
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT n.id, n.title, n.type, n.updated_at,
 		       snippet(notes_fts, 2, '<mark>', '</mark>', ' … ', 16)
@@ -31,7 +52,8 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		JOIN notes n ON n.id = notes_fts.note_id
 		WHERE notes_fts MATCH ? AND n.is_deleted = 0
 		ORDER BY rank
-		LIMIT 50`, match)
+		LIMIT ? OFFSET ?
+	`, match, page.Limit, page.Offset)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_search", "Search query could not be parsed")
 		return
@@ -50,6 +72,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish search")
 		return
 	}
+	writePageHeaders(w, page, total)
 	writeJSON(w, http.StatusOK, results)
 }
 
