@@ -147,6 +147,7 @@ type apiError struct {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("X-Error-Code", code)
 	payload := apiError{}
 	payload.Error.Code = code
 	payload.Error.Message = message
