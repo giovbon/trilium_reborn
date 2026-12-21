@@ -50,16 +50,6 @@ func TestCollectionEndpointsPaginateAndReportTotals(t *testing.T) {
 	assertPage("/api/tree?limit=1&offset=1", "3")
 	assertPage("/api/search?q=pagination&limit=1&offset=1", "3")
 
-	for _, note := range notes {
-		request := httptest.NewRequest(http.MethodDelete, "/api/notes/"+note.ID, nil)
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		if response.Code != http.StatusNoContent {
-			t.Fatalf("delete note %q status = %d; body = %s", note.ID, response.Code, response.Body.String())
-		}
-	}
-	assertPage("/api/trash?limit=1&offset=1", "3")
-
 	for index := 0; index < 3; index++ {
 		body, _ := json.Marshal(map[string]any{
 			"kind": "label", "name": fmt.Sprintf("label-%d", index),
@@ -73,6 +63,18 @@ func TestCollectionEndpointsPaginateAndReportTotals(t *testing.T) {
 		}
 	}
 	assertPage("/api/notes/"+notes[0].ID+"/attributes?limit=1&offset=1", "3")
+
+	for _, note := range notes {
+		request := httptest.NewRequest(http.MethodDelete, "/api/notes/"+note.ID, nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("delete note %q status = %d; body = %s", note.ID, response.Code, response.Body.String())
+		}
+	}
+	assertPage("/api/trash?limit=1&offset=1", "3")
+
+
 }
 
 func TestPaginationRejectsInvalidAndExcessiveLimits(t *testing.T) {
