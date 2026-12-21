@@ -28,9 +28,24 @@ type createAttributeRequest struct {
 }
 
 func (s *Server) listAttributes(w http.ResponseWriter, r *http.Request) {
+	page, err := parsePagination(r, defaultPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
+	noteID := r.PathValue("id")
+	var total int64
+	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM attributes WHERE note_id = ?`, noteID).Scan(&total); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not count attributes")
+		return
+	}
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT id, note_id, kind, name, value, is_inheritable, position, created_at, updated_at
-		FROM attributes WHERE note_id = ? ORDER BY position, name`, r.PathValue("id"))
+		FROM attributes
+		WHERE note_id = ?
+		ORDER BY position, name
+		LIMIT ? OFFSET ?
+	`, noteID, page.Limit, page.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not load attributes")
 		return
@@ -51,6 +66,7 @@ func (s *Server) listAttributes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading attributes")
 		return
 	}
+	writePageHeaders(w, page, total)
 	writeJSON(w, http.StatusOK, items)
 }
 
