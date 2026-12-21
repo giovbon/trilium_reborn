@@ -71,6 +71,27 @@ case "$ROOT" in
     ;;
 esac
 
+# Não confie apenas no health check: uma instância antiga poderia responder
+# na mesma porta e fazer o script acreditar que o processo recém-iniciado funcionou.
+port_in_use() {
+  ( : >"/dev/tcp/127.0.0.1/$1" ) >/dev/null 2>&1
+}
+
+assert_port_free() {
+  local port="$1"
+  local service="$2"
+  if port_in_use "$port"; then
+    warn "A porta $port ($service) já está em uso."
+    if command -v ss >/dev/null 2>&1; then
+      ss -ltnp "sport = :$port" 2>/dev/null | tail -n +2 >&2 || true
+    fi
+    fail "Encerre o processo que está usando a porta $port e execute ./run.sh novamente."
+  fi
+}
+
+assert_port_free 8080 "backend"
+assert_port_free 5173 "Vite"
+
 mkdir -p "$RUN_DIR" "$DATA_DIR" "$(dirname -- "$DB_PATH")"
 
 log "Conferindo dependências Go..."
@@ -123,7 +144,9 @@ fi
 log "Backend pronto. Iniciando Vite..."
 (
   cd "$FRONTEND_DIR"
-  exec npm run dev -- --strictPort
+  # Executa o binário diretamente para que FRONTEND_PID seja o próprio Vite,
+  # e não um processo npm intermediário que pode mascarar uma falha.
+  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort
 ) &
 FRONTEND_PID=$!
 
