@@ -250,7 +250,6 @@ export default function App() {
                       siblingCount={rootNodes().length}
                       depth={0}
                       selectedId={selectedId}
-                      treeRevision={treeRevision}
                       titleOverrides={titleOverrides}
                       expandedBranches={expandedBranches}
                       onExpandedChange={setBranchExpanded}
