@@ -174,6 +174,138 @@ func TestDeleteBranchRejectsLastLocation(t *testing.T) {
 	}
 }
 
+
+func TestTrashListsOnlyDeletedNotes(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "trash-list.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	active := createTestNote(t, handler, "Active note", nil)
+	deleted := createTestNote(t, handler, "Deleted note", nil)
+
+	request := httptest.NewRequest(http.MethodDelete, "/api/notes/"+deleted.ID, nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("delete note status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/trash", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("list trash status = %d; body = %s", response.Code, response.Body.String())
+	}
+	var items []TrashItem
+	if err := json.Unmarshal(response.Body.Bytes(), &items); err != nil {
+		t.Fatalf("decode trash: %v", err)
+	}
+	if len(items) != 1 || items[0].ID != deleted.ID || items[0].Title != "Deleted note" {
+		t.Fatalf("trash items = %#v, want only deleted note %q", items, deleted.ID)
+	}
+	if items[0].DeletedAt == "" {
+		t.Fatal("trash item should include its deletion timestamp")
+	}
+	if items[0].ID == active.ID {
+		t.Fatal("active note must not appear in trash")
+	}
+}
+
+func TestRestoreNotePreservesBranchesAndAddsRootWhenNeeded(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "restore-note.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	parent := createTestNote(t, handler, "Deleted parent", nil)
+	child := createTestNote(t, handler, "Restored child", &parent.ID)
+
+	// Both notes are put in the trash; restoring the child first must not leave
+	// it hidden under its still-deleted parent.
+	for _, id := range []string{parent.ID, child.ID} {
+		request := httptest.NewRequest(http.MethodDelete, "/api/notes/"+id, nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("delete note %q status = %d; body = %s", id, response.Code, response.Body.String())
+		}
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/notes/"+child.ID+"/restore", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("restore child status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/tree", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	var roots []TreeItem
+	if err := json.Unmarshal(response.Body.Bytes(), &roots); err != nil {
+		t.Fatalf("decode root tree: %v", err)
+	}
+	foundChild := false
+	for _, item := range roots {
+		if item.NoteID == child.ID {
+			foundChild = true
+			break
+		}
+	}
+	if !foundChild {
+		t.Fatalf("restored child %q should have a visible root location; roots = %#v", child.ID, roots)
+	}
+
+	// The original parent relationship remains available for later restoration.
+	var originalBranchCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM branches WHERE parent_id = ? AND child_id = ?`, parent.ID, child.ID).Scan(&originalBranchCount); err != nil {
+		t.Fatalf("count original branch: %v", err)
+	}
+	if originalBranchCount != 1 {
+		t.Fatalf("original parent relationship count = %d, want 1", originalBranchCount)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/notes/"+child.ID, nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	var restored Note
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &restored) != nil {
+		t.Fatalf("restored note should be readable: status = %d; body = %s", response.Code, response.Body.String())
+	}
+	if restored.Content != child.Content || restored.Title != child.Title {
+		t.Fatalf("restored note content changed: %#v", restored)
+	}
+}
+
+func TestRestoreNoteRejectsActiveAndUnknownNotes(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "restore-errors.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	active := createTestNote(t, handler, "Still active", nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/notes/"+active.ID+"/restore", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("restore active note status = %d, want %d", response.Code, http.StatusConflict)
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "/api/notes/does-not-exist/restore", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("restore unknown note status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+}
+
 func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "update-note.db"))
 	if err != nil {
