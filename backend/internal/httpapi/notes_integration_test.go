@@ -120,3 +120,62 @@ func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
 		t.Fatalf("reloaded note = %#v; persisted values differ", loaded)
 	}
 }
+
+
+func TestUpdateBranchMovesAndReordersWithoutCycles(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "move-branch.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	parentA := createTestNote(t, handler, "Parent A", nil)
+	parentB := createTestNote(t, handler, "Parent B", nil)
+	child := createTestNote(t, handler, "Child", &parentA.ID)
+	createTestNote(t, handler, "Existing child", &parentB.ID)
+
+	var branchID string
+	if err := db.QueryRow(
+		`SELECT id FROM branches WHERE parent_id = ? AND child_id = ?`,
+		parentA.ID, child.ID,
+	).Scan(&branchID); err != nil {
+		t.Fatalf("find child branch: %v", err)
+	}
+
+	body, err := json.Marshal(map[string]any{"parentId": parentB.ID, "position": 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPatch, "/api/branches/"+branchID, bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("move branch status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	var movedParent string
+	var movedPosition int64
+	if err := db.QueryRow(`SELECT parent_id, position FROM branches WHERE id = ?`, branchID).Scan(&movedParent, &movedPosition); err != nil {
+		t.Fatalf("load moved branch: %v", err)
+	}
+	if movedParent != parentB.ID || movedPosition != 0 {
+		t.Fatalf("moved branch parent/position = %q/%d, want %q/0", movedParent, movedPosition, parentB.ID)
+	}
+
+	// Moving Parent B under Child would close Parent B -> Child -> Parent B.
+	var parentBRootBranch string
+	if err := db.QueryRow(
+		`SELECT id FROM branches WHERE parent_id IS NULL AND child_id = ?`,
+		parentB.ID,
+	).Scan(&parentBRootBranch); err != nil {
+		t.Fatalf("find root branch for Parent B: %v", err)
+	}
+	body, _ = json.Marshal(map[string]any{"parentId": child.ID, "position": 0})
+	request = httptest.NewRequest(http.MethodPatch, "/api/branches/"+parentBRootBranch, bytes.NewReader(body))
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("cycle move status = %d, want %d; body = %s", response.Code, http.StatusConflict, response.Body.String())
+	}
+}
