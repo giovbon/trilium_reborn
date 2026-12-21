@@ -5,7 +5,7 @@ import TreeItem from "./components/TreeItem";
 export default function App() {
   const [rootNodes, setRootNodes] = createSignal<TreeNodeData[]>([]);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  const [treeRevision, setTreeRevision] = createSignal(0);
+  const [expandedBranches, setExpandedBranches] = createSignal<Set<string>>(new Set());
   const [titleOverrides, setTitleOverrides] = createSignal<Record<string, string>>({});
   const [note, setNote] = createSignal<Note | null>(null);
   const [title, setTitle] = createSignal("");
@@ -20,6 +20,15 @@ export default function App() {
   const [attributeName, setAttributeName] = createSignal("");
   const [attributeValue, setAttributeValue] = createSignal("");
   const [attributeInheritable, setAttributeInheritable] = createSignal(false);
+
+  function setBranchExpanded(branchId: string, expanded: boolean) {
+    setExpandedBranches((current) => {
+      const next = new Set(current);
+      if (expanded) next.add(branchId);
+      else next.delete(branchId);
+      return next;
+    });
+  }
 
   async function refreshRoot() {
     try {
@@ -74,7 +83,6 @@ export default function App() {
       setTitle(saved.title);
       setContent(saved.content);
       setTitleOverrides((current) => ({ ...current, [saved.id]: saved.title }));
-      setTreeRevision((value) => value + 1);
       setMessage("Salvo");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao salvar");
@@ -90,7 +98,6 @@ export default function App() {
     try {
       await api.deleteNote(current.id);
       setRootNodes((items) => items.filter((item) => item.noteId !== current.id));
-      setTreeRevision((value) => value + 1);
       setNote(null);
       setSelectedId(null);
       setTitle("");
@@ -108,7 +115,6 @@ export default function App() {
     try {
       await api.updateBranch(branchId, parentId, position);
       await refreshRoot();
-      setTreeRevision((value) => value + 1);
       setMessage("Hierarquia atualizada");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível mover a ramificação");
@@ -121,15 +127,15 @@ export default function App() {
     if (branchId) void moveBranch(branchId, null, rootNodes().length);
   }
 
-  async function linkSelectedNote(parentId: string) {
+  async function linkSelectedNote(parentId: string, parentTitle: string) {
     const childId = selectedId();
     if (!childId || childId === parentId) return;
     setMessage("");
     try {
       await api.createBranch(parentId, childId);
       await refreshRoot();
-      setTreeRevision((value) => value + 1);
-      setMessage("Nota adicionada neste local (mesma nota, sem duplicar conteúdo)");
+      const childTitle = title().trim() || note()?.title || "Nota sem título";
+      setMessage(`"${childTitle}" agora também aparece dentro de "${parentTitle}". A localização anterior foi mantida.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível adicionar a nota aqui");
     }
@@ -227,6 +233,12 @@ export default function App() {
               onDrop={dropBranchOnRoot}
               title="Solte uma nota aqui para movê-la para a raiz"
             >NOTAS · SOLTAR PARA RAIZ</div>
+            <Show when={selectedId()}>
+              <div class="tree-link-hint">
+                Nota aberta: <strong>{title() || "Sem título"}</strong>. Para colocá-la também em outro lugar,
+                passe o mouse sobre a nota de destino e clique em <strong>↳+</strong>.
+              </div>
+            </Show>
             <Show when={rootNodes().length > 0} fallback={<div class="empty-tree">Ainda não há notas.<br />Crie sua primeira nota.</div>}>
               <ul class="tree-root">
                 <For each={rootNodes()}>
@@ -240,6 +252,9 @@ export default function App() {
                       selectedId={selectedId}
                       treeRevision={treeRevision}
                       titleOverrides={titleOverrides}
+                      expandedBranches={expandedBranches}
+                      onExpandedChange={setBranchExpanded}
+                      selectedTitle={title}
                       onSelect={openNote}
                       onCreateChild={createNote}
                       onMoveBranch={moveBranch}
