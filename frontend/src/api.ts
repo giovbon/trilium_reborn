@@ -117,13 +117,13 @@ export const api = {
     const params = new URLSearchParams();
     if (parentId) params.set("parentId", parentId);
     const query = params.toString();
-    return requestAll<TreeItem[]>(`/api/tree${query ? `?${query}` : ""}`);
+    return requestAll<TreeItem>(`/api/tree${query ? `?${query}` : ""}`);
   },
   note(id: string): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`);
   },
   trash(): Promise<TrashItem[]> {
-    return requestAll<TrashItem[]>("/api/trash");
+    return requestAll<TrashItem>("/api/trash");
   },
   restoreNote(id: string): Promise<void> {
     return request<void>(`/api/notes/${encodeURIComponent(id)}/restore`, { method: "POST" });
@@ -164,7 +164,7 @@ export const api = {
     return request<void>(`/api/branches/${encodeURIComponent(branchId)}`, { method: "DELETE" });
   },
   attributes(noteId: string): Promise<Attribute[]> {
-    return requestAll<Attribute[]>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
+    return requestAll<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
   },
   createAttribute(noteId: string, input: Pick<Attribute, "kind" | "name" | "value" | "isInheritable">): Promise<Attribute> {
     return request<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`, {
