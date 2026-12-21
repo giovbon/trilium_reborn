@@ -64,7 +64,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Desvincular uma localização sem apagar a nota; a API impede remover a última localização e perder o acesso pela árvore.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
-- Excluir notas logicamente (soft delete).
+- Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo.
 - SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
 
@@ -75,6 +75,8 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | GET | `/api/health` | Estado do servidor e banco |
 | GET | `/api/tree` | Nós da raiz |
 | GET | `/api/tree?parentId=<id>` | Filhos diretos de uma nota |
+| GET | `/api/trash` | Listar notas excluídas logicamente |
+| POST | `/api/notes/{id}/restore` | Restaurar uma nota; cria localização na raiz se necessário |
 | POST | `/api/notes` | Criar nota; `parentId` opcional |
 | GET | `/api/notes/{id}` | Obter nota |
 | PATCH | `/api/notes/{id}` | Atualizar título/conteúdo/tipo |
@@ -139,4 +141,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há editor rico, histórico de versões, lixeira/restauração, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há editor rico, histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
