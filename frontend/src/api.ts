@@ -45,7 +45,7 @@ export interface Attribute {
 }
 
 interface APIErrorPayload {
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string; requestId?: string };
 }
 
 export class APIError extends Error {
@@ -53,10 +53,26 @@ export class APIError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    readonly requestId?: string,
   ) {
     super(message);
     this.name = "APIError";
   }
+}
+
+async function responseError(response: Response): Promise<APIError> {
+  let detail = `HTTP ${response.status}`;
+  let code: string | undefined;
+  let requestId: string | undefined;
+  try {
+    const body = (await response.json()) as APIErrorPayload;
+    detail = body.error?.message ?? detail;
+    code = body.error?.code;
+    requestId = body.error?.requestId ?? response.headers.get("X-Request-ID") ?? undefined;
+  } catch {
+    requestId = response.headers.get("X-Request-ID") ?? undefined;
+  }
+  return new APIError(detail, response.status, code, requestId);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -68,34 +84,46 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
 
-  if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    let code: string | undefined;
-    try {
-      const body = (await response.json()) as APIErrorPayload;
-      detail = body.error?.message ?? detail;
-      code = body.error?.code;
-    } catch {
-      // Keep the HTTP status as the error message.
-    }
-    throw new APIError(detail, response.status, code);
-  }
-
+  if (!response.ok) throw await responseError(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+// Collection endpoints are consumed page by page so every HTTP response stays
+// bounded, while the existing UI continues receiving a plain array.
+async function requestAll<T>(path: string): Promise<T[]> {
+  const pageSize = 200;
+  const items: T[] = [];
+  let offset = 0;
+
+  while (true) {
+    const separator = path.includes("?") ? "&" : "?";
+    const response = await fetch(
+      `${path}${separator}limit=${pageSize}&offset=${offset}`,
+      { headers: { "Content-Type": "application/json" } },
+    );
+    if (!response.ok) throw await responseError(response);
+
+    const page = (await response.json()) as T[];
+    items.push(...page);
+    if (response.headers.get("X-Has-More") !== "true" || page.length === 0) break;
+    offset += page.length;
+  }
+  return items;
 }
 
 export const api = {
   tree(parentId?: string): Promise<TreeItem[]> {
     const params = new URLSearchParams();
     if (parentId) params.set("parentId", parentId);
-    return request<TreeItem[]>(`/api/tree?${params.toString()}`);
+    const query = params.toString();
+    return requestAll<TreeItem[]>(`/api/tree${query ? `?${query}` : ""}`);
   },
   note(id: string): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`);
   },
   trash(): Promise<TrashItem[]> {
-    return request<TrashItem[]>("/api/trash");
+    return requestAll<TrashItem[]>("/api/trash");
   },
   restoreNote(id: string): Promise<void> {
     return request<void>(`/api/notes/${encodeURIComponent(id)}/restore`, { method: "POST" });
@@ -136,7 +164,7 @@ export const api = {
     return request<void>(`/api/branches/${encodeURIComponent(branchId)}`, { method: "DELETE" });
   },
   attributes(noteId: string): Promise<Attribute[]> {
-    return request<Attribute[]>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
+    return requestAll<Attribute[]>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
   },
   createAttribute(noteId: string, input: Pick<Attribute, "kind" | "name" | "value" | "isInheritable">): Promise<Attribute> {
     return request<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`, {
