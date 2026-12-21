@@ -106,6 +106,9 @@ export const api = {
       body: JSON.stringify({ parentId, ...(position === undefined ? {} : { position }) }),
     });
   },
+  deleteBranch(branchId: string): Promise<void> {
+    return request<void>(`/api/branches/${encodeURIComponent(branchId)}`, { method: "DELETE" });
+  },
   attributes(noteId: string): Promise<Attribute[]> {
     return request<Attribute[]>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
   },
