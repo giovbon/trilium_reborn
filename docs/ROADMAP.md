@@ -17,7 +17,7 @@
 - [x] Reordenação de branches e movimentação entre pais pela API e interface.
 - [x] Desvincular uma localização sem apagar a nota; a última localização é protegida pela API.
 - [x] Lixeira com listagem e restauração de notas excluídas logicamente.
-- [ ] Autossalvamento com debounce e controle de concorrência (`updatedAt`/ETag).
+- [x] Autossalvamento com debounce (800 ms), gravação antes de trocar/excluir nota e controle otimista de concorrência (`updatedAt`).
 - [ ] Paginação e limites explícitos nas APIs.
 - [ ] Melhor tratamento de erros e logging estruturado.
 
