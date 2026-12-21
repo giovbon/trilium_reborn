@@ -7,12 +7,42 @@ export interface TreeItem {
   hasChildren: boolean;
 }
 
+export interface ProseMirrorMark {
+  type: "bold" | "italic" | "strike" | "code";
+}
+
+export interface ProseMirrorNode {
+  type:
+    | "doc"
+    | "paragraph"
+    | "heading"
+    | "bulletList"
+    | "orderedList"
+    | "listItem"
+    | "blockquote"
+    | "codeBlock"
+    | "horizontalRule"
+    | "text"
+    | "hardBreak";
+  attrs?: { level?: number; start?: number; language?: string | null };
+  content?: ProseMirrorNode[];
+  text?: string;
+  marks?: ProseMirrorMark[];
+}
+
+export interface ProseMirrorDocument extends ProseMirrorNode {
+  type: "doc";
+  content: ProseMirrorNode[];
+}
+
 export interface Note {
   id: string;
   title: string;
   type: string;
   mime: string;
   content: string;
+  document?: ProseMirrorDocument | null;
+  documentVersion: number;
   createdAt: string;
   updatedAt: string;
 }

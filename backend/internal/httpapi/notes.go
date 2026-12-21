@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -10,38 +11,43 @@ import (
 )
 
 type Note struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Type      string `json:"type"`
-	MIME      string `json:"mime"`
-	Content   string `json:"content"`
-	CreatedAt string `json:"createdAt"`
-	UpdatedAt string `json:"updatedAt"`
+	ID              string          `json:"id"`
+	Title           string          `json:"title"`
+	Type            string          `json:"type"`
+	MIME            string          `json:"mime"`
+	Content         string          `json:"content"`
+	Document        json.RawMessage `json:"document,omitempty"`
+	DocumentVersion int             `json:"documentVersion"`
+	CreatedAt       string          `json:"createdAt"`
+	UpdatedAt       string          `json:"updatedAt"`
 }
 
 const maxNoteContentBytes = 4 << 20
 
 type createNoteRequest struct {
-	Title    string  `json:"title"`
-	Type     string  `json:"type"`
-	Content  string  `json:"content"`
-	ParentID *string `json:"parentId"`
+	Title    string          `json:"title"`
+	Type     string          `json:"type"`
+	Content  string          `json:"content"`
+	Document json.RawMessage `json:"document"`
+	ParentID *string         `json:"parentId"`
 }
 
 type updateNoteRequest struct {
-	Title             *string `json:"title"`
-	Type              *string `json:"type"`
-	Content           *string `json:"content"`
-	ExpectedUpdatedAt *string `json:"expectedUpdatedAt"`
+	Title             *string         `json:"title"`
+	Type              *string         `json:"type"`
+	Content           *string         `json:"content"`
+	Document          json.RawMessage `json:"document"`
+	ExpectedUpdatedAt *string         `json:"expectedUpdatedAt"`
 }
 
 func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var note Note
+	var documentJSON sql.NullString
 	err := s.db.QueryRowContext(r.Context(), `
-		SELECT id, title, type, mime, content, created_at, updated_at
+		SELECT id, title, type, mime, content, document_json, document_version, created_at, updated_at
 		FROM notes WHERE id = ? AND is_deleted = 0`, id,
-	).Scan(&note.ID, &note.Title, &note.Type, &note.MIME, &note.Content, &note.CreatedAt, &note.UpdatedAt)
+	).Scan(&note.ID, &note.Title, &note.Type, &note.MIME, &note.Content, &documentJSON, &note.DocumentVersion, &note.CreatedAt, &note.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
 		return
@@ -50,6 +56,9 @@ func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not load note")
 		return
 	}
+	if documentJSON.Valid {
+		note.Document = json.RawMessage(documentJSON.String)
+	}
 	writeJSON(w, http.StatusOK, note)
 }
 
@@ -57,6 +66,22 @@ func (s *Server) createNote(w http.ResponseWriter, r *http.Request) {
 	var req createNoteRequest
 	if !decodeJSON(w, r, &req) {
 		return
+	}
+	var documentJSON any
+	var document json.RawMessage
+	if len(req.Document) > 0 {
+		if req.Content != "" {
+			writeError(w, http.StatusBadRequest, "ambiguous_note_content", "Send either content or document, not both")
+			return
+		}
+		validated, projection, err := validateAndProjectDocument(req.Document)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_document", err.Error())
+			return
+		}
+		document = validated
+		documentJSON = string(validated)
+		req.Content = projection
 	}
 	if len(req.Content) > maxNoteContentBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "note_content_too_large", "Note content exceeds the 4 MiB limit")
@@ -109,8 +134,8 @@ func (s *Server) createNote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO notes(id, title, type, mime, content, created_at, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?)`, id, req.Title, req.Type, defaultMIME(req.Type), req.Content, now, now); err != nil {
+		INSERT INTO notes(id, title, type, mime, content, document_json, document_version, created_at, updated_at)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, req.Title, req.Type, defaultMIME(req.Type), req.Content, documentJSON, currentDocumentVersion, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not create note")
 		return
 	}
@@ -130,7 +155,7 @@ func (s *Server) createNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	note := Note{ID: id, Title: req.Title, Type: req.Type, MIME: defaultMIME(req.Type), Content: req.Content, CreatedAt: now, UpdatedAt: now}
+	note := Note{ID: id, Title: req.Title, Type: req.Type, MIME: defaultMIME(req.Type), Content: req.Content, Document: document, DocumentVersion: currentDocumentVersion, CreatedAt: now, UpdatedAt: now}
 	writeJSON(w, http.StatusCreated, note)
 }
 
@@ -159,13 +184,25 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		sets = append(sets, "type = ?", "mime = ?")
 		args = append(args, *req.Type, defaultMIME(*req.Type))
 	}
-	if req.Content != nil {
+	if len(req.Document) > 0 {
+		if req.Content != nil {
+			writeError(w, http.StatusBadRequest, "ambiguous_note_content", "Send either content or document, not both")
+			return
+		}
+		validated, projection, err := validateAndProjectDocument(req.Document)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_document", err.Error())
+			return
+		}
+		sets = append(sets, "content = ?", "document_json = ?", "document_version = ?")
+		args = append(args, projection, string(validated), currentDocumentVersion)
+	} else if req.Content != nil {
 		if len(*req.Content) > maxNoteContentBytes {
 			writeError(w, http.StatusRequestEntityTooLarge, "note_content_too_large", "Note content exceeds the 4 MiB limit")
 			return
 		}
-		sets = append(sets, "content = ?")
-		args = append(args, *req.Content)
+		sets = append(sets, "content = ?", "document_json = NULL", "document_version = ?")
+		args = append(args, *req.Content, currentDocumentVersion)
 	}
 	if len(sets) == 0 {
 		writeError(w, http.StatusBadRequest, "empty_update", "No fields supplied for update")

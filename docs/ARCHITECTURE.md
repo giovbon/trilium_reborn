@@ -6,12 +6,18 @@ Construir uma aplicação de conhecimento pessoal acessível pelo navegador, com
 
 ## Separação
 
-- `notes`: identidade e conteúdo lógico da nota.
+- `notes`: identidade, metadados e conteúdo lógico da nota.
 - `branches`: relações hierárquicas entre notas. A mesma nota pode ter mais de um pai.
 - `attributes`: metadados tipados associados a uma nota.
 - `notes_fts`: índice derivado para pesquisa, mantido por triggers SQLite.
 
 SQLite é a fonte de verdade. Não há árvore inteira duplicada em RAM. O frontend pede os filhos de um nó somente quando o usuário o expande.
+
+## Conteúdo de notas
+
+Notas simples mantêm o texto original em `notes.content`. Notas ricas armazenam o JSON ProseMirror em `notes.document_json`, identificado por `notes.document_version`. A coluna `content` recebe somente uma projeção textual para manter a pesquisa FTS5 e compatibilidade com clientes antigos.
+
+A versão 1 é um subconjunto de nós e marcas compatível com o StarterKit do TipTap. A validação acontece na API antes da persistência. A especificação está em [DOCUMENT-FORMAT.md](DOCUMENT-FORMAT.md).
 
 ## Processo de desenvolvimento
 
@@ -21,7 +27,7 @@ No WSL, Vite funciona como servidor de desenvolvimento e encaminha `/api` ao Go.
 
 - Single-user e local-only.
 - Sem autenticação; o listener padrão é `127.0.0.1`.
-- Sem conteúdo rico ainda. O editor atual usa texto simples.
+- A interface ainda usa texto simples; a integração visual do TipTap será uma etapa posterior.
 - Sem sincronização ou colaboração.
 - Sem execução de scripts de notas.
 - Sem importação automática da base Trilium.

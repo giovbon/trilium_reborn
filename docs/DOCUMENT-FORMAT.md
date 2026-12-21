@@ -1,0 +1,109 @@
+# Formato de documento v1
+
+## Objetivo
+
+O conteúdo rico das notas usa JSON compatível com o modelo de documentos do ProseMirror, formato nativo utilizado pelo TipTap. A aplicação não persiste HTML como fonte de verdade.
+
+O formato fica armazenado em `notes.document_json`. A coluna `notes.document_version` identifica a versão do schema da aplicação. A versão atual é **1**.
+
+## Compatibilidade com notas existentes
+
+Notas criadas antes deste formato continuam com `document_json = NULL` e preservam integralmente o texto em `notes.content`. Nenhuma conversão automática é executada durante a migration.
+
+Para notas ricas:
+- `document_json` contém o documento ProseMirror serializado.
+- `document_version` contém a versão do schema.
+- `content` contém uma projeção de texto simples derivada do documento, usada pela pesquisa FTS5 e por consumidores legados.
+- A projeção não substitui o JSON e não deve ser usada para reconstruir a formatação.
+
+Quando um cliente envia `content` em uma atualização, a nota volta explicitamente ao modo texto simples e `document_json` é limpo. Atualizações que alteram somente título ou tipo preservam o documento rico. Para salvar conteúdo rico, o cliente envia `document`, não `content`.
+
+## Estrutura v1
+
+A raiz segue o JSON de ProseMirror:
+
+```json
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": { "level": 2 },
+      "content": [
+        { "type": "text", "text": "Título", "marks": [{ "type": "bold" }] }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        { "type": "text", "text": "Texto comum com " },
+        { "type": "text", "text": "ênfase", "marks": [{ "type": "italic" }] }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            { "type": "paragraph", "content": [{ "type": "text", "text": "Item" }] }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "codeBlock",
+      "attrs": { "language": "go" },
+      "content": [{ "type": "text", "text": "fmt.Println(\"Olá\")" }]
+    }
+  ]
+}
+```
+
+## Nós e marcas permitidos
+
+| Categoria | Tipos |
+|---|---|
+| Raiz | `doc` |
+| Blocos | `paragraph`, `heading`, `bulletList`, `orderedList`, `listItem`, `blockquote`, `codeBlock`, `horizontalRule` |
+| Inline | `text`, `hardBreak` |
+| Marcas de texto | `bold`, `italic`, `strike`, `code` |
+
+Atributos permitidos:
+- `heading.level`: inteiro entre 1 e 6.
+- `orderedList.start`: inteiro positivo.
+- `codeBlock.language`: string opcional de até 40 bytes.
+
+As expressões estruturais seguem o StarterKit do TipTap: o documento contém blocos; parágrafos e títulos contêm nós inline; listas contêm itens; itens e citações contêm blocos; blocos de código contêm somente texto sem marcas.
+
+## Limites e validação
+
+A API valida o documento antes de persistir:
+- JSON de até 4 MiB.
+- Profundidade máxima de 32 níveis.
+- Máximo de 10.000 nós.
+- Apenas tipos, campos e atributos explicitamente permitidos.
+- Nível de título, início de lista e linguagem de código são validados.
+- HTML arbitrário, nós desconhecidos, marcas desconhecidas e atributos não reconhecidos são rejeitados.
+
+O frontend deverá renderizar a estrutura por meio do schema do TipTap, nunca inserindo HTML arbitrário vindo do banco. Links, tabelas, imagens, anexos e nós customizados ficam fora da versão 1; serão adicionados por extensões e uma nova versão do schema, com regras de segurança e migração próprias.
+
+## Contrato HTTP
+
+`GET /api/notes/{id}` retorna os campos legados `content` e `documentVersion`, e inclui `document` quando a nota usa o formato rico.
+
+Para criar ou atualizar uma nota rica, envie `document` como objeto JSON. Não envie `content` junto com `document` na mesma operação. O campo `content` retornado pela API será a projeção textual para pesquisa e compatibilidade.
+
+Exemplo de atualização:
+
+```json
+{
+  "document": {
+    "type": "doc",
+    "content": [
+      { "type": "paragraph", "content": [{ "type": "text", "text": "Primeira nota rica" }] }
+    ]
+  },
+  "expectedUpdatedAt": "2026-12-21T12:00:00Z"
+}
+```
