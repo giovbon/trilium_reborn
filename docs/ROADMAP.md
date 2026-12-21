@@ -16,7 +16,7 @@
 - [x] Política de órfãos: impedir a remoção da última localização de uma nota.
 - [x] Reordenação de branches e movimentação entre pais pela API e interface.
 - [x] Desvincular uma localização sem apagar a nota; a última localização é protegida pela API.
-- [ ] Lixeira e restauração.
+- [x] Lixeira com listagem e restauração de notas excluídas logicamente.
 - [ ] Autossalvamento com debounce e controle de concorrência (`updatedAt`/ETag).
 - [ ] Paginação e limites explícitos nas APIs.
 - [ ] Melhor tratamento de erros e logging estruturado.
