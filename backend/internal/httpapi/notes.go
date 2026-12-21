@@ -19,6 +19,8 @@ type Note struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
+const maxNoteContentBytes = 4 << 20
+
 type createNoteRequest struct {
 	Title    string  `json:"title"`
 	Type     string  `json:"type"`
@@ -54,6 +56,10 @@ func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createNote(w http.ResponseWriter, r *http.Request) {
 	var req createNoteRequest
 	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.Content) > maxNoteContentBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "note_content_too_large", "Note content exceeds the 4 MiB limit")
 		return
 	}
 	if req.ParentID != nil && *req.ParentID == "" {
@@ -154,6 +160,10 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		args = append(args, *req.Type, defaultMIME(*req.Type))
 	}
 	if req.Content != nil {
+		if len(*req.Content) > maxNoteContentBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "note_content_too_large", "Note content exceeds the 4 MiB limit")
+			return
+		}
 		sets = append(sets, "content = ?")
 		args = append(args, *req.Content)
 	}
@@ -267,12 +277,23 @@ type TrashItem struct {
 }
 
 func (s *Server) listTrash(w http.ResponseWriter, r *http.Request) {
+	page, err := parsePagination(r, defaultPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
+	var total int64
+	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM notes WHERE is_deleted = 1`).Scan(&total); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not count deleted notes")
+		return
+	}
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT id, title, type, updated_at
 		FROM notes
 		WHERE is_deleted = 1
 		ORDER BY updated_at DESC, title COLLATE NOCASE
-	`)
+		LIMIT ? OFFSET ?
+	`, page.Limit, page.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not list deleted notes")
 		return
@@ -292,6 +313,7 @@ func (s *Server) listTrash(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading deleted notes")
 		return
 	}
+	writePageHeaders(w, page, total)
 	writeJSON(w, http.StatusOK, items)
 }
 
