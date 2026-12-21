@@ -107,7 +107,7 @@ async function requestAll<T>(path: string): Promise<T[]> {
     const page = (await response.json()) as T[];
     items.push(...page);
     if (response.headers.get("X-Has-More") !== "true" || page.length === 0) break;
-    offset += page.length;
+    offset += pageSize;
   }
   return items;
 }
