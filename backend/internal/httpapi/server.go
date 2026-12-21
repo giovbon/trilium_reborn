@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -12,6 +14,8 @@ import (
 	"strings"
 	"time"
 )
+
+const maxRequestBodyBytes = 8 << 20
 
 type Server struct {
 	db     *sql.DB
@@ -22,7 +26,7 @@ type Server struct {
 func New(db *sql.DB, static fs.FS) http.Handler {
 	s := &Server{db: db, static: static, mux: http.NewServeMux()}
 	s.routes()
-	return securityHeaders(s.mux)
+	return observability(securityHeaders(s.mux))
 }
 
 func (s *Server) routes() {
@@ -101,11 +105,26 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", "Invalid JSON request body")
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "Request body exceeds the 8 MiB limit")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Invalid JSON request body")
+		}
+		return false
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "Request body exceeds the 8 MiB limit")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_json", "Request body must contain exactly one JSON value")
+		}
 		return false
 	}
 	return true
@@ -115,14 +134,15 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		slog.Error("write JSON response", "error", err)
+		slog.Error("write JSON response", "error", err, "request_id", w.Header().Get("X-Request-ID"))
 	}
 }
 
 type apiError struct {
 	Error struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
+		Code      string `json:"code"`
+		Message   string `json:"message"`
+		RequestID string `json:"requestId,omitempty"`
 	} `json:"error"`
 }
 
@@ -130,5 +150,6 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	payload := apiError{}
 	payload.Error.Code = code
 	payload.Error.Message = message
+	payload.Error.RequestID = w.Header().Get("X-Request-ID")
 	writeJSON(w, status, payload)
 }
