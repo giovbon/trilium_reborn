@@ -168,7 +168,12 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_version", "expectedUpdatedAt cannot be empty")
 			return
 		}
-		if previous, parseErr := time.Parse(time.RFC3339Nano, expected); parseErr == nil && !updatedAt.After(previous) {
+		previous, parseErr := time.Parse(time.RFC3339Nano, expected)
+		if parseErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid_version", "expectedUpdatedAt must be an RFC3339 timestamp")
+			return
+		}
+		if !updatedAt.After(previous) {
 			updatedAt = previous.Add(time.Nanosecond)
 		}
 		*req.ExpectedUpdatedAt = expected
