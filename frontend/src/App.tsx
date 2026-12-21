@@ -1,9 +1,11 @@
 import { createSignal, For, Show } from "solid-js";
-import { api, type Attribute, type Note, type SearchResult, type TreeItem as TreeNodeData } from "./api";
+import { api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 
 export default function App() {
   const [rootNodes, setRootNodes] = createSignal<TreeNodeData[]>([]);
+  const [trashItems, setTrashItems] = createSignal<TrashItem[]>([]);
+  const [sidebarView, setSidebarView] = createSignal<"notes" | "trash">("notes");
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [expandedBranches, setExpandedBranches] = createSignal<Set<string>>(new Set());
   const [titleOverrides, setTitleOverrides] = createSignal<Record<string, string>>({});
@@ -35,6 +37,37 @@ export default function App() {
       setRootNodes(await api.tree());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível carregar a árvore");
+    }
+  }
+
+  async function loadTrash() {
+    try {
+      setTrashItems(await api.trash());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível carregar a lixeira");
+    }
+  }
+
+  async function showNotes() {
+    setSidebarView("notes");
+    setSearchResults(null);
+    await refreshRoot();
+  }
+
+  async function showTrash() {
+    setSidebarView("trash");
+    setSearchResults(null);
+    await loadTrash();
+  }
+
+  async function restoreFromTrash(item: TrashItem) {
+    try {
+      await api.restoreNote(item.id);
+      setTrashItems((items) => items.filter((entry) => entry.id !== item.id));
+      await refreshRoot();
+      setMessage(`"${item.title}" foi restaurada.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível restaurar a nota");
     }
   }
 
@@ -103,7 +136,9 @@ export default function App() {
       setTitle("");
       setContent("");
       setAttributes([]);
-      setMessage("Nota excluída");
+      setSidebarView("trash");
+      await loadTrash();
+      setMessage("Nota movida para a lixeira");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao excluir nota");
     }
@@ -187,6 +222,7 @@ export default function App() {
   async function search(event: SubmitEvent) {
     event.preventDefault();
     const query = searchQuery().trim();
+    setSidebarView("notes");
     if (!query) {
       setSearchResults(null);
       return;
@@ -225,6 +261,32 @@ export default function App() {
             <span>ESPAÇO DE TRABALHO</span>
             <button class="icon-button" type="button" title="Criar nota na raiz" onClick={() => createNote(null)}>＋</button>
           </div>
+          <nav class="sidebar-nav" aria-label="Navegação do espaço de trabalho">
+            <button classList={{ "sidebar-nav-button": true, active: sidebarView() === "notes" }} type="button" onClick={showNotes}>Notas</button>
+            <button classList={{ "sidebar-nav-button": true, active: sidebarView() === "trash" }} type="button" onClick={showTrash}>
+              Lixeira <span class="sidebar-nav-count">{trashItems().length}</span>
+            </button>
+          </nav>
+          <Show when={sidebarView() === "trash"} fallback={
+            <div class="trash-view">
+              <div class="section-caption">NOTAS EXCLUÍDAS</div>
+              <Show when={trashItems().length > 0} fallback={<div class="empty-tree">A lixeira está vazia.</div>}>
+                <div class="trash-list">
+                  <For each={trashItems()}>
+                    {(item) => (
+                      <div class="trash-entry">
+                        <div class="trash-entry-main">
+                          <span class="trash-entry-title" title={item.title}>{item.title}</span>
+                          <span class="trash-entry-meta">{item.type} · {new Date(item.deletedAt).toLocaleString("pt-BR")}</span>
+                        </div>
+                        <button class="trash-restore" type="button" onClick={() => restoreFromTrash(item)}>Restaurar</button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+          }>
           <Show when={searchResults() === null} fallback={
             <div class="search-results">
               <div class="section-caption">RESULTADOS ({searchResults()?.length ?? 0})</div>
@@ -275,6 +337,7 @@ export default function App() {
                 </For>
               </ul>
             </Show>
+          </Show>
           </Show>
           <div class="sidebar-footer">Banco local · SQLite</div>
         </aside>
