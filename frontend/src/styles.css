@@ -117,3 +117,6 @@ kbd { padding: 2px 5px; border: 1px solid #363e49; border-radius: 4px; color: #7
   .note-editor { padding: 42px 36px; }
   .editor-toolbar { padding: 0 20px; }
 }
+
+.tree-unlink-action { flex-basis: 64px; width: 64px; color: var(--danger); font-size: 9px; font-weight: 600; }
+.tree-unlink-action:hover { background: #3a292c; color: #f0aaaa; }
