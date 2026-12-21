@@ -27,9 +27,10 @@ type createNoteRequest struct {
 }
 
 type updateNoteRequest struct {
-	Title   *string `json:"title"`
-	Type    *string `json:"type"`
-	Content *string `json:"content"`
+	Title             *string `json:"title"`
+	Type              *string `json:"type"`
+	Content           *string `json:"content"`
+	ExpectedUpdatedAt *string `json:"expectedUpdatedAt"`
 }
 
 func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
@@ -160,16 +161,49 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "empty_update", "No fields supplied for update")
 		return
 	}
+	updatedAt := time.Now().UTC()
+	if req.ExpectedUpdatedAt != nil {
+		expected := strings.TrimSpace(*req.ExpectedUpdatedAt)
+		if expected == "" {
+			writeError(w, http.StatusBadRequest, "invalid_version", "expectedUpdatedAt cannot be empty")
+			return
+		}
+		if previous, parseErr := time.Parse(time.RFC3339Nano, expected); parseErr == nil && !updatedAt.After(previous) {
+			updatedAt = previous.Add(time.Nanosecond)
+		}
+		*req.ExpectedUpdatedAt = expected
+	}
+
 	sets = append(sets, "updated_at = ?")
-	args = append(args, time.Now().UTC().Format(time.RFC3339Nano), id)
+	args = append(args, updatedAt.Format(time.RFC3339Nano), id)
 	query := "UPDATE notes SET " + strings.Join(sets, ", ") + " WHERE id = ? AND is_deleted = 0"
+	if req.ExpectedUpdatedAt != nil {
+		query += " AND updated_at = ?"
+		args = append(args, *req.ExpectedUpdatedAt)
+	}
 	result, err := s.db.ExecContext(r.Context(), query, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not update note")
 		return
 	}
 	rows, err := result.RowsAffected()
-	if err != nil || rows == 0 {
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not verify note update")
+		return
+	}
+	if rows == 0 {
+		if req.ExpectedUpdatedAt != nil {
+			var exists int
+			err := s.db.QueryRowContext(r.Context(), "SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0", id).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+			} else if err != nil {
+				writeError(w, http.StatusInternalServerError, "database_error", "Could not verify note version")
+			} else {
+				writeError(w, http.StatusConflict, "note_conflict", "A nota foi alterada em outro lugar. Recarregue a versão mais recente antes de salvar.")
+			}
+			return
+		}
 		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
 		return
 	}
