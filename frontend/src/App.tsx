@@ -235,8 +235,8 @@ export default function App() {
             >NOTAS · SOLTAR PARA RAIZ</div>
             <Show when={selectedId()}>
               <div class="tree-link-hint">
-                Nota aberta: <strong>{title() || "Sem título"}</strong>. Para colocá-la também em outro lugar,
-                passe o mouse sobre a nota de destino e clique em <strong>↳+</strong>.
+                Nota selecionada: <strong>{title() || "Sem título"}</strong>. Para criar outra localização (não uma cópia),
+                passe o mouse sobre a nota que será o destino e clique em <strong>Vincular</strong>.
               </div>
             </Show>
             <Show when={rootNodes().length > 0} fallback={<div class="empty-tree">Ainda não há notas.<br />Crie sua primeira nota.</div>}>
