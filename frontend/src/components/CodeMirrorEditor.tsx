@@ -8,7 +8,9 @@ import { json } from "@codemirror/lang-json";
 import { python } from "@codemirror/lang-python";
 import { sql } from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
-import { Compartment, type Extension } from "@codemirror/state";
+import { Annotation, Compartment, type Extension } from "@codemirror/state";
+
+const externalValueChange = Annotation.define<boolean>();
 import { EditorView } from "@codemirror/view";
 
 type CodeLanguage =
@@ -171,7 +173,9 @@ export default function CodeMirrorEditor(props: Props) {
         editorTheme,
         languageSlot.of(languageExtension(initialLanguage)),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) props.onChange(update.state.doc.toString());
+          if (update.docChanged && !update.transactions.some((transaction) => transaction.annotation(externalValueChange))) {
+            props.onChange(update.state.doc.toString());
+          }
         }),
         EditorView.contentAttributes.of({
           "aria-label": "Código da nota",
@@ -215,6 +219,7 @@ export default function CodeMirrorEditor(props: Props) {
             to: state.currentView.state.doc.length,
             insert: state.value,
           },
+          annotations: externalValueChange.of(true),
         });
       }
     },

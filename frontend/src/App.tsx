@@ -239,19 +239,26 @@ export default function App() {
     }
   }
 
-  async function createNote(parentId: string | null) {
+  async function createNote(parentId: string | null, type: "text" | "code" = "text") {
     if (!(await flushPendingSave())) return;
     setSidebarView("notes");
     setSearchResults(null);
     setBusy(true);
     setMessage("");
     try {
-      const created = await api.createNote({
-        title: "Nova nota",
-        type: "text",
-        document: { type: "doc", content: [{ type: "paragraph" }] },
-        parentId,
-      });
+      const created = await api.createNote(type === "text"
+        ? {
+            title: "Nova nota",
+            type,
+            document: { type: "doc", content: [{ type: "paragraph" }] },
+            parentId,
+          }
+        : {
+            title: "Novo código",
+            type,
+            content: "",
+            parentId,
+          });
       if (!parentId) await refreshRoot();
       await openNote(created.id);
     } catch (error) {
@@ -411,6 +418,9 @@ export default function App() {
           />
           <kbd>Enter</kbd>
         </form>
+        <button class="button button-quiet" type="button" disabled={busy()} onClick={() => createNote(null, "code")}>
+          <span>{"{ }"}</span> Código
+        </button>
         <button class="button button-primary" type="button" disabled={busy()} onClick={() => createNote(null)}>
           <span>＋</span> Nova nota
         </button>
