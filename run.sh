@@ -115,11 +115,30 @@ is_our_listener() {
   esac
 }
 
+# kill -0 também retorna sucesso para zumbis. Leia o estado real em /proc
+# para não esperar nem enviar SIGKILL a um processo que já terminou.
+process_state() {
+  local pid="$1"
+  local stat
+  [[ -r "/proc/$pid/stat" ]] || return 1
+  stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
+  stat="${stat##*) }"
+  printf '%s' "${stat%% *}"
+}
+
+process_running() {
+  local state
+  state="$(process_state "$1" 2>/dev/null || true)"
+  [[ -n "$state" && "$state" != "Z" && "$state" != "X" ]]
+}
+
 stop_listener() {
   local pid="$1"
   local service="$2"
+  local signal="TERM"
 
-  if ! kill -0 "$pid" 2>/dev/null; then
+  if ! process_running "$pid"; then
+    log "$service (PID $pid) já terminou; limpando referência antiga."
     return 0
   fi
 
@@ -131,19 +150,30 @@ stop_listener() {
     fail "Por segurança, não encerrei esse processo. Libere a porta manualmente e execute ./run.sh novamente."
   fi
 
-  log "Encerrando instância anterior do $service (PID $pid)..."
-  kill -TERM "$pid" 2>/dev/null || true
+  # Vite trata SIGINT como Ctrl+C e consegue remover seu process lock
+  # normalmente. O backend Go recebe SIGTERM para fazer graceful shutdown.
+  [[ "$service" == "Vite" ]] && signal="INT"
+  log "Encerrando instância anterior do $service (PID $pid) com SIG$signal..."
+  kill "-$signal" "$pid" 2>/dev/null || true
 
-  for _ in $(seq 1 20); do
-    if ! kill -0 "$pid" 2>/dev/null; then
+  for _ in $(seq 1 40); do
+    if ! process_running "$pid"; then
       log "$service encerrado."
       return 0
     fi
     sleep 0.25
   done
 
-  warn "$service (PID $pid) não encerrou após SIGTERM; enviando SIGKILL."
+  warn "$service (PID $pid) não encerrou após SIG$signal; enviando SIGKILL."
   kill -KILL "$pid" 2>/dev/null || true
+
+  for _ in $(seq 1 20); do
+    if ! process_running "$pid"; then
+      log "$service finalizado."
+      return 0
+    fi
+    sleep 0.25
+  done
 }
 
 cleanup_port() {
@@ -231,7 +261,9 @@ log "Backend pronto. Iniciando Vite..."
   cd "$FRONTEND_DIR"
   # Executa o binário diretamente para que FRONTEND_PID seja o próprio Vite,
   # e não um processo npm intermediário que pode mascarar uma falha.
-  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort
+  # O runner já controla a porta e encerra listeners anteriores deste projeto.
+  # --bypass-lock evita falso bloqueio por lockfile que sobrou de um SIGKILL.
+  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort --bypass-lock
 ) &
 FRONTEND_PID=$!
 
