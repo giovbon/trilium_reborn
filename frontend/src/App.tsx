@@ -1,5 +1,5 @@
-import { createSignal, For, Show } from "solid-js";
-import { api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
+import { createSignal, For, onCleanup, Show } from "solid-js";
+import { APIError, api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 
 export default function App() {
@@ -15,8 +15,15 @@ export default function App() {
   const [searchQuery, setSearchQuery] = createSignal("");
   const [searchResults, setSearchResults] = createSignal<SearchResult[] | null>(null);
   const [busy, setBusy] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
+  const [saveState, setSaveState] = createSignal<"saved" | "dirty" | "saving" | "error" | "conflict">("saved");
+  const [conflictRemote, setConflictRemote] = createSignal<Note | null>(null);
   const [message, setMessage] = createSignal("");
+
+  let debounceTimer: number | undefined;
+  let activeSave: Promise<void> | null = null;
+  let editRevision = 0;
+  let noteSession = 0;
+  let openRequest = 0;
   const [attributes, setAttributes] = createSignal<Attribute[]>([]);
   const [attributeKind, setAttributeKind] = createSignal<"label" | "relation">("label");
   const [attributeName, setAttributeName] = createSignal("");
@@ -71,15 +78,155 @@ export default function App() {
     }
   }
 
+  function cancelAutoSaveTimer() {
+    if (debounceTimer !== undefined) {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+  }
+
+  function scheduleAutoSave(delay = 800) {
+    cancelAutoSaveTimer();
+    if (saveState() === "conflict") return;
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = undefined;
+      void flushPendingSave();
+    }, delay);
+  }
+
+  function markDirty() {
+    editRevision += 1;
+    setMessage("");
+    if (saveState() === "conflict") return;
+    setSaveState("dirty");
+    scheduleAutoSave();
+  }
+
+  async function flushPendingSave(): Promise<boolean> {
+    cancelAutoSaveTimer();
+
+    if (activeSave) {
+      await activeSave;
+      if (saveState() === "dirty") return flushPendingSave();
+      return saveState() === "saved";
+    }
+
+    const current = note();
+    if (!current || saveState() === "saved") return true;
+    if (saveState() === "conflict") return false;
+    if (saveState() !== "dirty" && saveState() !== "error") return false;
+
+    const session = noteSession;
+    const revision = editRevision;
+    const snapshot = { title: title(), content: content() };
+    setSaveState("saving");
+    setMessage("");
+
+    const task = (async () => {
+      try {
+        const saved = await api.updateNote(current.id, {
+          ...snapshot,
+          expectedUpdatedAt: current.updatedAt,
+        });
+        if (session === noteSession && selectedId() === current.id) {
+          setNote(saved);
+          setTitleOverrides((items) => ({ ...items, [saved.id]: saved.title }));
+          if (editRevision === revision) {
+            setSaveState("saved");
+            setMessage("");
+          } else {
+            setSaveState("dirty");
+          }
+        }
+      } catch (error) {
+        if (session === noteSession && selectedId() === current.id) {
+          if (error instanceof APIError && error.status === 409) {
+            try {
+              const remote = await api.note(current.id);
+              if (session === noteSession && selectedId() === current.id) {
+                setConflictRemote(remote);
+                setSaveState("conflict");
+                setMessage("A nota mudou em outra janela. Suas alterações locais foram preservadas.");
+              }
+            } catch (loadError) {
+              setSaveState("error");
+              setMessage(loadError instanceof Error ? loadError.message : "Não foi possível consultar a versão atual");
+            }
+          } else if (editRevision !== revision) {
+            setSaveState("dirty");
+            setMessage(error instanceof Error ? error.message : "Falha ao salvar; tentando novamente");
+          } else {
+            setSaveState("error");
+            setMessage(error instanceof Error ? error.message : "Falha ao salvar");
+          }
+        }
+      }
+    })();
+
+    activeSave = task;
+    await task;
+    if (activeSave === task) activeSave = null;
+
+    // Edits made while a request was in flight are sent afterward using the
+    // updated version returned by the previous request.
+    if (saveState() === "dirty") return flushPendingSave();
+    return saveState() === "saved";
+  }
+
+  function saveStatusText() {
+    switch (saveState()) {
+      case "saved": return "Todas as alterações salvas";
+      case "dirty": return "Alterações pendentes…";
+      case "saving": return "Salvando…";
+      case "error": return "Falha ao salvar";
+      case "conflict": return "Conflito de edição";
+    }
+  }
+
+  function keepLocalVersion() {
+    const remote = conflictRemote();
+    if (!remote) return;
+    // This is an explicit choice to overwrite the newer server version.
+    setNote(remote);
+    setConflictRemote(null);
+    setSaveState("dirty");
+    setMessage("Salvando sua versão sobre a versão mais recente…");
+    scheduleAutoSave(0);
+  }
+
+  function useRemoteVersion() {
+    const remote = conflictRemote();
+    if (!remote) return;
+    setNote(remote);
+    setTitle(remote.title);
+    setContent(remote.content);
+    setConflictRemote(null);
+    editRevision = 0;
+    setSaveState("saved");
+    setMessage("Versão mais recente carregada. Suas alterações locais foram descartadas.");
+  }
+
   async function openNote(id: string) {
+    if (id === selectedId()) return;
+    const request = ++openRequest;
+    if (!(await flushPendingSave())) return;
+    if (request !== openRequest) return;
+
     setMessage("");
     try {
       const result = await api.note(id);
+      const loadedAttributes = await api.attributes(id);
+      if (request !== openRequest) return;
+      cancelAutoSaveTimer();
+      noteSession += 1;
+      editRevision = 0;
       setSelectedId(id);
       setNote(result);
       setTitle(result.title);
       setContent(result.content);
-      setAttributes(await api.attributes(id));
+      setAttributes(loadedAttributes);
+      setConflictRemote(null);
+      setSaveState("saved");
       setSearchResults(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível abrir a nota");
@@ -87,6 +234,7 @@ export default function App() {
   }
 
   async function createNote(parentId: string | null) {
+    if (!(await flushPendingSave())) return;
     setSidebarView("notes");
     setSearchResults(null);
     setBusy(true);
@@ -108,36 +256,27 @@ export default function App() {
   }
 
   async function saveNote() {
-    const current = note();
-    if (!current) return;
-    setSaving(true);
-    setMessage("");
-    try {
-      const saved = await api.updateNote(current.id, { title: title(), content: content() });
-      setNote(saved);
-      setTitle(saved.title);
-      setContent(saved.content);
-      setTitleOverrides((current) => ({ ...current, [saved.id]: saved.title }));
-      setMessage("Salvo");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Falha ao salvar");
-    } finally {
-      setSaving(false);
-    }
+    await flushPendingSave();
   }
 
   async function deleteCurrentNote() {
     const current = note();
     if (!current) return;
     if (!window.confirm(`Excluir a nota “${current.title}”?`)) return;
+    if (!(await flushPendingSave())) return;
     try {
       await api.deleteNote(current.id);
+      cancelAutoSaveTimer();
+      noteSession += 1;
+      editRevision = 0;
       setRootNodes((items) => items.filter((item) => item.noteId !== current.id));
       setNote(null);
       setSelectedId(null);
       setTitle("");
       setContent("");
       setAttributes([]);
+      setConflictRemote(null);
+      setSaveState("saved");
       setSidebarView("trash");
       await loadTrash();
       setMessage("Nota movida para a lixeira");
@@ -235,6 +374,18 @@ export default function App() {
       setMessage(error instanceof Error ? error.message : "Falha na pesquisa");
     }
   }
+
+  const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (["dirty", "saving", "error", "conflict"].includes(saveState())) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  };
+  window.addEventListener("beforeunload", warnBeforeUnload);
+  onCleanup(() => {
+    cancelAutoSaveTimer();
+    window.removeEventListener("beforeunload", warnBeforeUnload);
+  });
 
   void refreshRoot();
   void loadTrash();
@@ -357,20 +508,26 @@ export default function App() {
             <div class="editor-toolbar">
               <div class="breadcrumbs"><span>Notas</span><span class="crumb-separator">/</span><span>{note()?.type}</span></div>
               <div class="toolbar-actions">
+                <span class={`save-indicator save-${saveState()}`} role="status">{saveStatusText()}</span>
                 <Show when={message()}><span class="save-message">{message()}</span></Show>
                 <button class="button button-quiet danger" type="button" onClick={deleteCurrentNote}>Excluir</button>
-                <button class="button button-primary" type="button" disabled={saving()} onClick={saveNote}>{saving() ? "Salvando…" : "Salvar"}</button>
+                <Show when={saveState() === "conflict"} fallback={
+                  <button class="button button-primary" type="button" disabled={saveState() === "saved" || saveState() === "saving"} onClick={saveNote}>Salvar agora</button>
+                }>
+                  <button class="button button-quiet" type="button" onClick={useRemoteVersion}>Usar versão remota</button>
+                  <button class="button button-primary" type="button" onClick={keepLocalVersion}>Manter minha versão</button>
+                </Show>
               </div>
             </div>
             <article class="note-editor">
-              <input class="title-input" aria-label="Título da nota" value={title()} onInput={(event) => setTitle(event.currentTarget.value)} />
+              <input class="title-input" aria-label="Título da nota" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); markDirty(); }} />
               <div class="note-meta">{note()?.updatedAt ? `Última atualização: ${new Date(note()!.updatedAt).toLocaleString("pt-BR")}` : ""}</div>
               <textarea
                 class="content-input"
                 aria-label="Conteúdo da nota"
                 placeholder="Comece a escrever..."
                 value={content()}
-                onInput={(event) => setContent(event.currentTarget.value)}
+                onInput={(event) => { setContent(event.currentTarget.value); markDirty(); }}
                 spellcheck={true}
               />
               <section class="attributes-panel">
