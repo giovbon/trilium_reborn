@@ -59,6 +59,11 @@ require_command npm
 require_command curl
 require_command sort
 require_command ps
+require_command ss
+require_command readlink
+require_command tr
+require_command cut
+require_command grep
 
 GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
 NODE_VERSION="$(node --version | sed 's/^v//')"
@@ -71,28 +76,108 @@ case "$ROOT" in
     ;;
 esac
 
-# Não confie apenas no health check: uma instância antiga poderia responder
-# na mesma porta e fazer o script acreditar que o processo recém-iniciado funcionou.
+# Limpa instâncias anteriores deste projeto, mas nunca mata um processo
+# desconhecido só porque ele está usando uma das portas esperadas.
 port_in_use() {
   ( : >"/dev/tcp/127.0.0.1/$1" ) >/dev/null 2>&1
 }
 
-assert_port_free() {
-  local port="$1"
-  local service="$2"
-  if port_in_use "$port"; then
-    warn "A porta $port ($service) já está em uso."
-    if command -v ss >/dev/null 2>&1; then
-      ss -ltnp "sport = :$port" 2>/dev/null | tail -n +2 >&2 || true
-    fi
-    fail "Encerre o processo que está usando a porta $port e execute ./run.sh novamente."
-  fi
+listener_pids() {
+  ss -H -ltnp "sport = :$1" 2>/dev/null |
+    grep -oE 'pid=[0-9]+' |
+    cut -d= -f2 |
+    sort -u || true
 }
 
-assert_port_free 8080 "backend"
-assert_port_free 5173 "Vite"
+is_our_listener() {
+  local pid="$1"
+  local service="$2"
+  local args cwd
+
+  [[ -r "/proc/$pid/cmdline" ]] || return 1
+  args="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
+  cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+
+  case "$service" in
+    backend)
+      # O backend é o binário .run/notes-core iniciado com o endereço local.
+      [[ "$args" == *"$RUN_DIR/notes-core"* && "$args" == *"$BACKEND_ADDR"* ]]
+      ;;
+    Vite)
+      # O Vite é iniciado a partir do frontend deste mesmo checkout.
+      [[ "$cwd" == "$(readlink -f "$FRONTEND_DIR")" &&
+         "$args" == *"vite"* &&
+         "$args" == *"node_modules"* ]]
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+stop_listener() {
+  local pid="$1"
+  local service="$2"
+
+  if ! kill -0 "$pid" 2>/dev/null; then
+    return 0
+  fi
+
+  if ! is_our_listener "$pid" "$service"; then
+    local details
+    details="$(ps -p "$pid" -o comm=,args= 2>/dev/null || true)"
+    warn "A porta do $service está ocupada por um processo que não reconheço como parte deste projeto:"
+    warn "PID $pid: $details"
+    fail "Por segurança, não encerrei esse processo. Libere a porta manualmente e execute ./run.sh novamente."
+  fi
+
+  log "Encerrando instância anterior do $service (PID $pid)..."
+  kill -TERM "$pid" 2>/dev/null || true
+
+  for _ in $(seq 1 20); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      log "$service encerrado."
+      return 0
+    fi
+    sleep 0.25
+  done
+
+  warn "$service (PID $pid) não encerrou após SIGTERM; enviando SIGKILL."
+  kill -KILL "$pid" 2>/dev/null || true
+}
+
+cleanup_port() {
+  local port="$1"
+  local service="$2"
+  local pids pid
+
+  pids="$(listener_pids "$port")"
+  if [[ -z "$pids" ]]; then
+    if port_in_use "$port"; then
+      fail "A porta $port ($service) está ocupada, mas não consegui identificar o PID com ss."
+    fi
+    return 0
+  fi
+
+  while IFS= read -r pid; do
+    [[ -n "$pid" ]] || continue
+    stop_listener "$pid" "$service"
+  done <<< "$pids"
+
+  for _ in $(seq 1 20); do
+    if ! port_in_use "$port"; then
+      return 0
+    fi
+    sleep 0.25
+  done
+
+  fail "A porta $port ($service) continua ocupada após a limpeza."
+}
 
 mkdir -p "$RUN_DIR" "$DATA_DIR" "$(dirname -- "$DB_PATH")"
+
+cleanup_port 8080 "backend"
+cleanup_port 5173 "Vite"
 
 log "Conferindo dependências Go..."
 (
