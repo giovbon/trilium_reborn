@@ -68,6 +68,9 @@ func observability(next http.Handler) http.Handler {
 				"bytes", recorder.bytes,
 				"duration_ms", time.Since(started).Milliseconds(),
 			}
+			if errorCode := recorder.Header().Get("X-Error-Code"); errorCode != "" {
+				attributes = append(attributes, "error_code", errorCode)
+			}
 			switch {
 			case status >= 500:
 				slog.Error("HTTP request completed", attributes...)
