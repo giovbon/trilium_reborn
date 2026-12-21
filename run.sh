@@ -209,6 +209,57 @@ mkdir -p "$RUN_DIR" "$DATA_DIR" "$(dirname -- "$DB_PATH")"
 cleanup_port 8080 "backend"
 cleanup_port 5173 "Vite"
 
+# O Vite 8.4 mantém locks em cacheDir/lock. Um SIGKILL anterior pode deixar
+# um JSON antigo; removemos somente locks cujo PID não existe ou é zumbi.
+cleanup_stale_vite_locks() {
+  local lock_dir="$FRONTEND_DIR/node_modules/.vite/lock"
+  [[ -d "$lock_dir" ]] || return 0
+
+  node - "$lock_dir" <<'NODE'
+const fs = require("node:fs");
+const path = require("node:path");
+
+const lockDir = process.argv[2];
+for (const name of fs.readdirSync(lockDir)) {
+  if (!name.endsWith(".json")) continue;
+
+  const lockPath = path.join(lockDir, name);
+  let record;
+  try {
+    record = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+  } catch {
+    // Ignore malformed or concurrently-written files.
+    continue;
+  }
+
+  const pid = Number(record.pid);
+  if (!Number.isInteger(pid) || pid <= 0) continue;
+
+  let stale = false;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const state = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
+    stale = state === "Z" || state === "X";
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") {
+      stale = true;
+    }
+  }
+
+  if (stale) {
+    try {
+      fs.unlinkSync(lockPath);
+      console.log(`[notes-core] Lock Vite obsoleto removido (PID ${pid}).`);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+}
+NODE
+}
+
+cleanup_stale_vite_locks
+
 log "Conferindo dependências Go..."
 (
   cd "$BACKEND_DIR"
@@ -261,9 +312,8 @@ log "Backend pronto. Iniciando Vite..."
   cd "$FRONTEND_DIR"
   # Executa o binário diretamente para que FRONTEND_PID seja o próprio Vite,
   # e não um processo npm intermediário que pode mascarar uma falha.
-  # O runner já controla a porta e encerra listeners anteriores deste projeto.
-  # --bypass-lock evita falso bloqueio por lockfile que sobrou de um SIGKILL.
-  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort --bypass-lock
+  # Mantém a detecção nativa de instâncias duplicadas do Vite.
+  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort
 ) &
 FRONTEND_PID=$!
 
