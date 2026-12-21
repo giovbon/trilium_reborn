@@ -32,10 +32,15 @@
 ## Marco 3 — Recursos de conhecimento
 
 - [ ] Herança de atributos com regras testadas.
-- [ ] Histórico de revisões.
 - [ ] Anexos e blobs com armazenamento por hash.
-- [ ] Importador do banco Trilium e relatório de incompatibilidades.
 - [ ] Exportação e backup.
+
+## Fora do escopo (decisão explícita)
+
+Os recursos abaixo não devem ser implementados neste projeto, salvo se o usuário mudar essa decisão explicitamente:
+
+- Histórico de revisões.
+- Importador do banco Trilium e relatório de incompatibilidades.
 
 ## Marco 4 — Estabilidade e escala
 
