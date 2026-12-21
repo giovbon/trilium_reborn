@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"database/sql"
 	"net/http"
 )
 
@@ -15,9 +14,25 @@ type TreeItem struct {
 }
 
 func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
+	page, err := parsePagination(r, defaultPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
 	parentID := r.URL.Query().Get("parentId")
-	var rows *sql.Rows
-	var err error
+
+	countQuery := `
+		SELECT COUNT(*)
+		FROM branches b
+		JOIN notes n ON n.id = b.child_id
+		WHERE n.is_deleted = 0 AND b.parent_id IS ?
+	`
+	var total int64
+	if err := s.db.QueryRowContext(r.Context(), countQuery, nullableQueryParent(parentID)).Scan(&total); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not count note tree items")
+		return
+	}
+
 	query := `
 		SELECT b.id, n.id, n.title, n.type, n.updated_at,
 		       EXISTS(
@@ -27,24 +42,11 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
             )
 		FROM branches b
 		JOIN notes n ON n.id = b.child_id
-		WHERE b.parent_id IS NULL AND n.is_deleted = 0
-		ORDER BY b.position, n.title COLLATE NOCASE`
-	if parentID != "" {
-		query = `
-			SELECT b.id, n.id, n.title, n.type, n.updated_at,
-			       EXISTS(
-                SELECT 1 FROM branches child
-                JOIN notes active_child ON active_child.id = child.child_id AND active_child.is_deleted = 0
-                WHERE child.parent_id = n.id
-            )
-			FROM branches b
-			JOIN notes n ON n.id = b.child_id
-			WHERE b.parent_id = ? AND n.is_deleted = 0
-			ORDER BY b.position, n.title COLLATE NOCASE`
-		rows, err = s.db.QueryContext(r.Context(), query, parentID)
-	} else {
-		rows, err = s.db.QueryContext(r.Context(), query)
-	}
+		WHERE b.parent_id IS ? AND n.is_deleted = 0
+		ORDER BY b.position, n.title COLLATE NOCASE
+		LIMIT ? OFFSET ?
+	`
+	rows, err := s.db.QueryContext(r.Context(), query, nullableQueryParent(parentID), page.Limit, page.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not load note tree")
 		return
@@ -66,5 +68,14 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading note tree")
 		return
 	}
+	writePageHeaders(w, page, total)
 	writeJSON(w, http.StatusOK, items)
 }
+
+func nullableQueryParent(parentID string) any {
+	if parentID == "" {
+		return nil
+	}
+	return parentID
+}
+
