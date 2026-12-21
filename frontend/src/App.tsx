@@ -63,7 +63,7 @@ export default function App() {
     setSaving(true);
     setMessage("");
     try {
-      const saved = await api.updateNote(current.id, { title, content });
+      const saved = await api.updateNote(current.id, { title: title(), content: content() });
       setNote(saved);
       setTitle(saved.title);
       setContent(saved.content);
