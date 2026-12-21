@@ -115,6 +115,12 @@ export default function App() {
     }
   }
 
+  function dropBranchOnRoot(event: DragEvent) {
+    event.preventDefault();
+    const branchId = event.dataTransfer?.getData("text/plain");
+    if (branchId) void moveBranch(branchId, null, rootNodes().length);
+  }
+
   async function linkSelectedNote(parentId: string) {
     const childId = selectedId();
     if (!childId || childId === parentId) return;
@@ -215,7 +221,12 @@ export default function App() {
               </For>
             </div>
           }>
-            <div class="section-caption">NOTAS</div>
+            <div
+              class="section-caption tree-root-target"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={dropBranchOnRoot}
+              title="Solte uma nota aqui para movê-la para a raiz"
+            >NOTAS · SOLTAR PARA RAIZ</div>
             <Show when={rootNodes().length > 0} fallback={<div class="empty-tree">Ainda não há notas.<br />Crie sua primeira nota.</div>}>
               <ul class="tree-root">
                 <For each={rootNodes()}>
