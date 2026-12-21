@@ -28,10 +28,12 @@ func New(db *sql.DB, static fs.FS) http.Handler {
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/tree", s.tree)
+	s.mux.HandleFunc("GET /api/trash", s.listTrash)
 	s.mux.HandleFunc("GET /api/notes/{id}", s.getNote)
 	s.mux.HandleFunc("POST /api/notes", s.createNote)
 	s.mux.HandleFunc("PATCH /api/notes/{id}", s.updateNote)
 	s.mux.HandleFunc("DELETE /api/notes/{id}", s.deleteNote)
+	s.mux.HandleFunc("POST /api/notes/{id}/restore", s.restoreNote)
 	s.mux.HandleFunc("POST /api/branches", s.createBranch)
 	s.mux.HandleFunc("PATCH /api/branches/{id}", s.updateBranch)
 	s.mux.HandleFunc("DELETE /api/branches/{id}", s.deleteBranch)
