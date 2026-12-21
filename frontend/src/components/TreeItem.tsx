@@ -3,12 +3,17 @@ import { api, type TreeItem as TreeNodeData } from "../api";
 
 interface Props {
   node: TreeNodeData;
+  parentId: string | null;
+  position: number;
+  siblingCount: number;
   depth: number;
   selectedId: () => string | null;
   treeRevision: () => number;
   titleOverrides: () => Record<string, string>;
   onSelect: (id: string) => void;
   onCreateChild: (parentId: string) => Promise<void>;
+  onMoveBranch: (branchId: string, parentId: string | null, position?: number) => Promise<void>;
+  onLinkSelected: (parentId: string) => Promise<void>;
 }
 
 export default function TreeItem(props: Props) {
@@ -50,6 +55,27 @@ export default function TreeItem(props: Props) {
     setExpanded(true);
   }
 
+  function startDrag(event: DragEvent) {
+    if (!event.dataTransfer) return;
+    event.dataTransfer.setData("text/plain", props.node.branchId);
+    event.dataTransfer.effectAllowed = "move";
+  }
+
+  function dropOnNode(event: DragEvent) {
+    event.preventDefault();
+    const branchId = event.dataTransfer?.getData("text/plain");
+    if (!branchId || branchId === props.node.branchId) return;
+    void props.onMoveBranch(branchId, props.node.noteId);
+  }
+
+  async function linkSelected(event: MouseEvent) {
+    event.stopPropagation();
+    await props.onLinkSelected(props.node.noteId);
+    if (!expanded()) await loadChildren();
+    else await loadChildren();
+    setExpanded(true);
+  }
+
   return (
     <li class="tree-item">
       <div
@@ -58,6 +84,13 @@ export default function TreeItem(props: Props) {
           selected: props.selectedId() === props.node.noteId,
         }}
         style={{ "--depth": props.depth }}
+        draggable={true}
+        onDragStart={startDrag}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+        }}
+        onDrop={dropOnNode}
       >
         <button
           class="tree-toggle"
@@ -74,7 +107,36 @@ export default function TreeItem(props: Props) {
           <span class="tree-icon">{props.node.type === "code" ? "‹›" : "▤"}</span>
           <span class="tree-title">{props.titleOverrides()[props.node.noteId] ?? props.node.title}</span>
         </button>
-        <button class="tree-add" type="button" title="Criar nota filha" onClick={addChild}>+</button>
+        <div class="tree-actions">
+          <Show when={props.position > 0}>
+            <button
+              class="tree-action"
+              type="button"
+              title="Mover para cima"
+              aria-label="Mover para cima"
+              onClick={(event) => {
+                event.stopPropagation();
+                void props.onMoveBranch(props.node.branchId, props.parentId, props.position - 1);
+              }}
+            >↑</button>
+          </Show>
+          <Show when={props.position < props.siblingCount - 1}>
+            <button
+              class="tree-action"
+              type="button"
+              title="Mover para baixo"
+              aria-label="Mover para baixo"
+              onClick={(event) => {
+                event.stopPropagation();
+                void props.onMoveBranch(props.node.branchId, props.parentId, props.position + 1);
+              }}
+            >↓</button>
+          </Show>
+          <Show when={props.selectedId() && props.selectedId() !== props.node.noteId}>
+            <button class="tree-action" type="button" title="Adicionar nota aberta aqui (clone)" aria-label="Clonar posição da nota aberta" onClick={linkSelected}>⤷</button>
+          </Show>
+          <button class="tree-add" type="button" title="Criar nota filha" aria-label="Criar nota filha" onClick={addChild}>+</button>
+        </div>
       </div>
       <Show when={loadError()}>
         <div class="tree-error" style={{ "--depth": props.depth + 1 }}>{loadError()}</div>
@@ -82,15 +144,20 @@ export default function TreeItem(props: Props) {
       <Show when={expanded()}>
         <ul class="tree-children">
           <For each={children()}>
-            {(child) => (
+            {(child, index) => (
               <TreeItem
                 node={child}
+                parentId={props.node.noteId}
+                position={index()}
+                siblingCount={children().length}
                 depth={props.depth + 1}
                 selectedId={props.selectedId}
                 treeRevision={props.treeRevision}
                 titleOverrides={props.titleOverrides}
                 onSelect={props.onSelect}
                 onCreateChild={props.onCreateChild}
+                onMoveBranch={props.onMoveBranch}
+                onLinkSelected={props.onLinkSelected}
               />
             )}
           </For>
