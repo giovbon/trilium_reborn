@@ -87,6 +87,8 @@ export default function App() {
   }
 
   async function createNote(parentId: string | null) {
+    setSidebarView("notes");
+    setSearchResults(null);
     setBusy(true);
     setMessage("");
     try {
