@@ -53,7 +53,7 @@ export default function TreeItem(props: Props) {
   return (
     <li class="tree-item">
       <div
-        classList={{
+        class={{
           "tree-row": true,
           selected: props.selectedId() === props.node.noteId,
         }}
