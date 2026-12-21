@@ -8,27 +8,28 @@ interface Props {
   siblingCount: number;
   depth: number;
   selectedId: () => string | null;
-  treeRevision: () => number;
+  selectedTitle: () => string;
+  expandedBranches: () => Set<string>;
+  onExpandedChange: (branchId: string, expanded: boolean) => void;
   titleOverrides: () => Record<string, string>;
   onSelect: (id: string) => void;
   onCreateChild: (parentId: string) => Promise<void>;
   onMoveBranch: (branchId: string, parentId: string | null, position?: number) => Promise<void>;
-  onLinkSelected: (parentId: string) => Promise<void>;
+  onLinkSelected: (parentId: string, parentTitle: string) => Promise<void>;
 }
 
 export default function TreeItem(props: Props) {
-  const [expanded, setExpanded] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [loading, setLoading] = createSignal(false);
   const [children, setChildren] = createSignal<TreeNodeData[]>([]);
   const [loadError, setLoadError] = createSignal("");
 
-  createEffect(
-    () => props.treeRevision(),
-    () => {
-      if (loaded()) void loadChildren();
-    },
-  );
+  const expanded = () => props.expandedBranches().has(props.node.branchId);
+  const nodeTitle = () => props.titleOverrides()[props.node.noteId] ?? props.node.title;
+
+  createEffect(() => {
+    if (expanded() && !loaded() && !loading()) void loadChildren();
+  });
 
   async function loadChildren() {
     setLoading(true);
@@ -43,16 +44,15 @@ export default function TreeItem(props: Props) {
     }
   }
 
-  async function toggle() {
-    if (!expanded() && !loaded()) await loadChildren();
-    setExpanded((value) => !value);
+  function toggle() {
+    props.onExpandedChange(props.node.branchId, !expanded());
   }
 
   async function addChild(event: MouseEvent) {
     event.stopPropagation();
     await props.onCreateChild(props.node.noteId);
     await loadChildren();
-    setExpanded(true);
+    props.onExpandedChange(props.node.branchId, true);
   }
 
   function startDrag(event: DragEvent) {
@@ -70,10 +70,8 @@ export default function TreeItem(props: Props) {
 
   async function linkSelected(event: MouseEvent) {
     event.stopPropagation();
-    await props.onLinkSelected(props.node.noteId);
-    if (!expanded()) await loadChildren();
-    else await loadChildren();
-    setExpanded(true);
+    await props.onLinkSelected(props.node.noteId, nodeTitle());
+    props.onExpandedChange(props.node.branchId, true);
   }
 
   return (
@@ -103,9 +101,9 @@ export default function TreeItem(props: Props) {
             <span class="spinner" />
           </Show>
         </button>
-        <button class="tree-label" type="button" onClick={() => props.onSelect(props.node.noteId)} title={props.node.title}>
+        <button class="tree-label" type="button" onClick={() => props.onSelect(props.node.noteId)} title={nodeTitle()}>
           <span class="tree-icon">{props.node.type === "code" ? "‹›" : "▤"}</span>
-          <span class="tree-title">{props.titleOverrides()[props.node.noteId] ?? props.node.title}</span>
+          <span class="tree-title">{nodeTitle()}</span>
         </button>
         <div class="tree-actions">
           <Show when={props.position > 0}>
@@ -133,7 +131,13 @@ export default function TreeItem(props: Props) {
             >↓</button>
           </Show>
           <Show when={props.selectedId() && props.selectedId() !== props.node.noteId}>
-            <button class="tree-action" type="button" title="Adicionar nota aberta aqui (clone)" aria-label="Clonar posição da nota aberta" onClick={linkSelected}>⤷</button>
+            <button
+              class="tree-action tree-link-action"
+              type="button"
+              title={`Adicionar segunda localização de "${props.selectedTitle()}" dentro de "${nodeTitle()}"`}
+              aria-label={`Adicionar segunda localização de "${props.selectedTitle()}" dentro de "${nodeTitle()}"`}
+              onClick={linkSelected}
+            >↳+</button>
           </Show>
           <button class="tree-add" type="button" title="Criar nota filha" aria-label="Criar nota filha" onClick={addChild}>+</button>
         </div>
@@ -152,7 +156,9 @@ export default function TreeItem(props: Props) {
                 siblingCount={children().length}
                 depth={props.depth + 1}
                 selectedId={props.selectedId}
-                treeRevision={props.treeRevision}
+                selectedTitle={props.selectedTitle}
+                expandedBranches={props.expandedBranches}
+                onExpandedChange={props.onExpandedChange}
                 titleOverrides={props.titleOverrides}
                 onSelect={props.onSelect}
                 onCreateChild={props.onCreateChild}
