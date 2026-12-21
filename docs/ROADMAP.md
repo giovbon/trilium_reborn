@@ -11,9 +11,10 @@
 
 ## Marco 1 — Núcleo consistente
 
-- [ ] Testes de integração HTTP + SQLite.
-- [ ] Transações de operações compostas e invariantes explícitas.
-- [ ] Reordenação de branches.
+- [x] Testes de integração HTTP + SQLite para notas, branches e proteção contra ciclos.
+- [x] Transação para mover e reordenar branches, com verificação de ciclos.
+- [ ] Política de órfãos ao remover a última branch.
+- [x] Reordenação de branches e movimentação entre pais pela API e interface.
 - [ ] Desvincular a última branch com política definida para notas órfãs.
 - [ ] Lixeira e restauração.
 - [ ] Autossalvamento com debounce e controle de concorrência (`updatedAt`/ETag).
@@ -41,6 +42,7 @@
 - [ ] Testes de carga e benchmarks reais.
 - [ ] Pool SQLite ajustado após medição.
 - [ ] Virtualização da árvore para bibliotecas grandes.
-- [ ] Drag and drop e atalhos de teclado.
+- [x] Drag and drop para mover ramificações e controles para reordenar irmãos.
+- [ ] Atalhos de teclado e virtualização da árvore.
 - [ ] Autenticação antes de qualquer exposição à rede.
 - [ ] Sincronização somente se houver necessidade real.
