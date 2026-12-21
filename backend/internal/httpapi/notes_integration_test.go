@@ -354,6 +354,68 @@ func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
 }
 
 
+
+func TestUpdateNoteRejectsStaleVersion(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "note-version.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	note := createTestNote(t, handler, "Original", nil)
+
+	sendUpdate := func(title, content, expected string) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(map[string]string{
+			"title": title, "content": content, "expectedUpdatedAt": expected,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPatch, "/api/notes/"+note.ID, bytes.NewReader(body))
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+
+	first := sendUpdate("First version", "First content", note.UpdatedAt)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first update status = %d; body = %s", first.Code, first.Body.String())
+	}
+	var updated Note
+	if err := json.Unmarshal(first.Body.Bytes(), &updated); err != nil {
+		t.Fatalf("decode first update: %v", err)
+	}
+	if updated.UpdatedAt == note.UpdatedAt {
+		t.Fatal("successful update must advance updatedAt so stale versions can be detected")
+	}
+
+	stale := sendUpdate("Stale overwrite", "This must not replace the first version", note.UpdatedAt)
+	if stale.Code != http.StatusConflict {
+		t.Fatalf("stale update status = %d, want %d; body = %s", stale.Code, http.StatusConflict, stale.Body.String())
+	}
+
+	getRequest := httptest.NewRequest(http.MethodGet, "/api/notes/"+note.ID, nil)
+	getResponse := httptest.NewRecorder()
+	handler.ServeHTTP(getResponse, getRequest)
+	var persisted Note
+	if getResponse.Code != http.StatusOK {
+		t.Fatalf("get after conflict status = %d; body = %s", getResponse.Code, getResponse.Body.String())
+	}
+	if err := json.Unmarshal(getResponse.Body.Bytes(), &persisted); err != nil {
+		t.Fatalf("decode persisted note: %v", err)
+	}
+	if persisted.Title != "First version" || persisted.Content != "First content" {
+		t.Fatalf("stale update overwrote saved data: %#v", persisted)
+	}
+
+	retry := sendUpdate("Resolved version", "Explicitly saved after refreshing the version", updated.UpdatedAt)
+	if retry.Code != http.StatusOK {
+		t.Fatalf("update using current version status = %d; body = %s", retry.Code, retry.Body.String())
+	}
+}
+
 func TestUpdateBranchMovesAndReordersWithoutCycles(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "move-branch.db"))
 	if err != nil {
