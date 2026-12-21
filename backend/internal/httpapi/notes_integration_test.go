@@ -74,6 +74,106 @@ func fstestMapFS() fstest.MapFS {
 }
 
 
+func TestDeleteBranchRemovesOnlyOneLocationAndCompactsOrder(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "delete-branch.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	parentA := createTestNote(t, handler, "Parent A", nil)
+	parentB := createTestNote(t, handler, "Parent B", nil)
+	child := createTestNote(t, handler, "Shared child", &parentA.ID)
+	sibling := createTestNote(t, handler, "Sibling", &parentA.ID)
+
+	body, _ := json.Marshal(map[string]any{"parentId": parentB.ID, "childId": child.ID})
+	request := httptest.NewRequest(http.MethodPost, "/api/branches", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create second location status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	var branchID string
+	if err := db.QueryRow(`SELECT id FROM branches WHERE parent_id = ? AND child_id = ?`, parentA.ID, child.ID).Scan(&branchID); err != nil {
+		t.Fatalf("find branch to remove: %v", err)
+	}
+	request = httptest.NewRequest(http.MethodDelete, "/api/branches/"+branchID, nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("delete branch status = %d; body = %s", response.Code, response.Body.String())
+	}
+
+	var remainingLocations int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM branches WHERE child_id = ?`, child.ID).Scan(&remainingLocations); err != nil {
+		t.Fatalf("count remaining locations: %v", err)
+	}
+	if remainingLocations != 1 {
+		t.Fatalf("remaining locations = %d, want 1", remainingLocations)
+	}
+	var remainingParent string
+	if err := db.QueryRow(`SELECT parent_id FROM branches WHERE child_id = ?`, child.ID).Scan(&remainingParent); err != nil {
+		t.Fatalf("load remaining location: %v", err)
+	}
+	if remainingParent != parentB.ID {
+		t.Fatalf("remaining parent = %q, want %q", remainingParent, parentB.ID)
+	}
+
+	var siblingPosition int64
+	if err := db.QueryRow(`SELECT position FROM branches WHERE parent_id = ? AND child_id = ?`, parentA.ID, sibling.ID).Scan(&siblingPosition); err != nil {
+		t.Fatalf("load sibling position: %v", err)
+	}
+	if siblingPosition != 0 {
+		t.Fatalf("sibling position = %d, want 0 after compaction", siblingPosition)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/notes/"+child.ID, nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("shared note status after unlink = %d; body = %s", response.Code, response.Body.String())
+	}
+}
+
+func TestDeleteBranchRejectsLastLocation(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "last-branch.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+
+	handler := New(db, fstest.MapFS{})
+	note := createTestNote(t, handler, "Keep me reachable", nil)
+
+	var branchID string
+	if err := db.QueryRow(`SELECT id FROM branches WHERE child_id = ?`, note.ID).Scan(&branchID); err != nil {
+		t.Fatalf("find note branch: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodDelete, "/api/branches/"+branchID, nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("delete last branch status = %d, want %d; body = %s", response.Code, http.StatusConflict, response.Body.String())
+	}
+
+	var locations int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM branches WHERE child_id = ?`, note.ID).Scan(&locations); err != nil {
+		t.Fatalf("count note locations: %v", err)
+	}
+	if locations != 1 {
+		t.Fatalf("locations after rejected unlink = %d, want 1", locations)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/notes/"+note.ID, nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("note should remain accessible, got status %d", response.Code)
+	}
+}
+
 func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "update-note.db"))
 	if err != nil {
