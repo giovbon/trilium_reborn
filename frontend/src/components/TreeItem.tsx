@@ -27,12 +27,9 @@ export default function TreeItem(props: Props) {
   const expanded = () => props.expandedBranches().has(props.node.branchId);
   const nodeTitle = () => props.titleOverrides()[props.node.noteId] ?? props.node.title;
 
-  createEffect(
-    () => expanded(),
-    (isExpanded) => {
-      if (isExpanded && !loaded() && !loading()) void loadChildren();
-    },
-  );
+  createEffect(() => {
+    if (expanded() && !loaded() && !loading()) void loadChildren();
+  });
 
   async function loadChildren() {
     setLoading(true);
@@ -137,10 +134,10 @@ export default function TreeItem(props: Props) {
             <button
               class="tree-action tree-link-action"
               type="button"
-              title={`Adicionar segunda localização de "${props.selectedTitle()}" dentro de "${nodeTitle()}"`}
-              aria-label={`Adicionar segunda localização de "${props.selectedTitle()}" dentro de "${nodeTitle()}"`}
+              title={`Mostrar "${props.selectedTitle()}" também dentro de "${nodeTitle()}" (sem duplicar a nota)`}
+              aria-label={`Vincular a nota selecionada dentro de "${nodeTitle()}"`}
               onClick={linkSelected}
-            >↳+</button>
+            >Vincular</button>
           </Show>
           <button class="tree-add" type="button" title="Criar nota filha" aria-label="Criar nota filha" onClick={addChild}>+</button>
         </div>
