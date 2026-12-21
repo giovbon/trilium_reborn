@@ -93,30 +93,30 @@ export default function RichTextEditor(props: Props) {
   return (
     <section class="rich-editor" aria-label="Editor de texto rico">
       <div class="rich-editor-toolbar" role="toolbar" aria-label="Formatação do texto">
-        <button type="button" class={isActive("paragraph") ? "editor-tool active" : "editor-tool"} aria-label="Parágrafo" title="Parágrafo" aria-pressed={isActive("paragraph")}
+        <button type="button" class={isActive("paragraph") ? "editor-tool active" : "editor-tool"} aria-label="Parágrafo" title="Parágrafo" aria-pressed={isActive("paragraph") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().setParagraph().run())}>¶</button>
         <span class="editor-tool-separator" />
-        <button type="button" class={isActive("heading", { level: 1 }) ? "editor-tool active" : "editor-tool"} aria-label="Título 1" title="Título 1" aria-pressed={isActive("heading", { level: 1 })}
+        <button type="button" class={isActive("heading", { level: 1 }) ? "editor-tool active" : "editor-tool"} aria-label="Título 1" title="Título 1" aria-pressed={isActive("heading", { level: 1 }) ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleHeading({ level: 1 }).run())}>H1</button>
-        <button type="button" class={isActive("heading", { level: 2 }) ? "editor-tool active" : "editor-tool"} aria-label="Título 2" title="Título 2" aria-pressed={isActive("heading", { level: 2 })}
+        <button type="button" class={isActive("heading", { level: 2 }) ? "editor-tool active" : "editor-tool"} aria-label="Título 2" title="Título 2" aria-pressed={isActive("heading", { level: 2 }) ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleHeading({ level: 2 }).run())}>H2</button>
         <span class="editor-tool-separator" />
-        <button type="button" class={isActive("bold") ? "editor-tool editor-tool-bold active" : "editor-tool editor-tool-bold"} aria-label="Negrito" title="Negrito (Ctrl+B)" aria-pressed={isActive("bold")}
+        <button type="button" class={isActive("bold") ? "editor-tool editor-tool-bold active" : "editor-tool editor-tool-bold"} aria-label="Negrito" title="Negrito (Ctrl+B)" aria-pressed={isActive("bold") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleBold().run())}>B</button>
-        <button type="button" class={isActive("italic") ? "editor-tool editor-tool-italic active" : "editor-tool editor-tool-italic"} aria-label="Itálico" title="Itálico (Ctrl+I)" aria-pressed={isActive("italic")}
+        <button type="button" class={isActive("italic") ? "editor-tool editor-tool-italic active" : "editor-tool editor-tool-italic"} aria-label="Itálico" title="Itálico (Ctrl+I)" aria-pressed={isActive("italic") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleItalic().run())}>I</button>
-        <button type="button" class={isActive("strike") ? "editor-tool editor-tool-strike active" : "editor-tool editor-tool-strike"} aria-label="Tachado" title="Tachado" aria-pressed={isActive("strike")}
+        <button type="button" class={isActive("strike") ? "editor-tool editor-tool-strike active" : "editor-tool editor-tool-strike"} aria-label="Tachado" title="Tachado" aria-pressed={isActive("strike") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleStrike().run())}>S</button>
-        <button type="button" class={isActive("code") ? "editor-tool editor-tool-code active" : "editor-tool editor-tool-code"} aria-label="Código em linha" title="Código em linha" aria-pressed={isActive("code")}
+        <button type="button" class={isActive("code") ? "editor-tool editor-tool-code active" : "editor-tool editor-tool-code"} aria-label="Código em linha" title="Código em linha" aria-pressed={isActive("code") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleCode().run())}>{'</>'}</button>
         <span class="editor-tool-separator" />
-        <button type="button" class={isActive("bulletList") ? "editor-tool active" : "editor-tool"} aria-label="Lista com marcadores" title="Lista com marcadores" aria-pressed={isActive("bulletList")}
+        <button type="button" class={isActive("bulletList") ? "editor-tool active" : "editor-tool"} aria-label="Lista com marcadores" title="Lista com marcadores" aria-pressed={isActive("bulletList") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleBulletList().run())}>• ≡</button>
-        <button type="button" class={isActive("orderedList") ? "editor-tool active" : "editor-tool"} aria-label="Lista numerada" title="Lista numerada" aria-pressed={isActive("orderedList")}
+        <button type="button" class={isActive("orderedList") ? "editor-tool active" : "editor-tool"} aria-label="Lista numerada" title="Lista numerada" aria-pressed={isActive("orderedList") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleOrderedList().run())}>1. ≡</button>
-        <button type="button" class={isActive("blockquote") ? "editor-tool active" : "editor-tool"} aria-label="Citação" title="Citação" aria-pressed={isActive("blockquote")}
+        <button type="button" class={isActive("blockquote") ? "editor-tool active" : "editor-tool"} aria-label="Citação" title="Citação" aria-pressed={isActive("blockquote") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleBlockquote().run())}>❝</button>
-        <button type="button" class={isActive("codeBlock") ? "editor-tool active" : "editor-tool"} aria-label="Bloco de código" title="Bloco de código" aria-pressed={isActive("codeBlock")}
+        <button type="button" class={isActive("codeBlock") ? "editor-tool active" : "editor-tool"} aria-label="Bloco de código" title="Bloco de código" aria-pressed={isActive("codeBlock") ? "true" : "false"}
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleCodeBlock().run())}>{'{ }'}</button>
         <button type="button" class="editor-tool" aria-label="Linha horizontal" title="Linha horizontal"
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().setHorizontalRule().run())}>―</button>
