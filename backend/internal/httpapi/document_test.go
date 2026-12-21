@@ -57,6 +57,8 @@ func TestValidateAndProjectDocumentRejectsUnsupportedStructure(t *testing.T) {
 		{name: "unknown attribute", json: `{"type":"doc","content":[{"type":"heading","attrs":{"level":2,"style":"red"}}]}`},
 		{name: "unsupported mark", json: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"javascript"}]}]}]}`},
 		{name: "wrong hierarchy", json: `{"type":"doc","content":[{"type":"listItem","content":[{"type":"paragraph"}]}]}`},
+		{name: "list item must start with paragraph", json: `{"type":"doc","content":[{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"codeBlock","content":[{"type":"text","text":"code"}]}]}]}]}`},
+		{name: "code mark cannot be combined", json: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"code"},{"type":"bold"}]}]}]}`},
 		{name: "missing root content", json: `{"type":"doc"}`},
 	}
 	for _, test := range tests {

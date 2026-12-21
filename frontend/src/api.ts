@@ -35,6 +35,14 @@ export interface ProseMirrorDocument extends ProseMirrorNode {
   content: ProseMirrorNode[];
 }
 
+type NoteContentPayload =
+  | { content: string; document?: never }
+  | { document: ProseMirrorDocument; content?: never };
+
+type NoteUpdateContentPayload =
+  | NoteContentPayload
+  | { content?: never; document?: never };
+
 export interface Note {
   id: string;
   title: string;
@@ -161,15 +169,17 @@ export const api = {
   createNote(input: {
     title: string;
     type: string;
-    content: string;
     parentId: string | null;
-  }): Promise<Note> {
+  } & NoteContentPayload): Promise<Note> {
     return request<Note>("/api/notes", {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
-  updateNote(id: string, input: { title: string; content: string; expectedUpdatedAt: string }): Promise<Note> {
+  updateNote(id: string, input: {
+    title: string;
+    expectedUpdatedAt: string;
+  } & NoteUpdateContentPayload): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(input),

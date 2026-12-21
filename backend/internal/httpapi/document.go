@@ -151,6 +151,14 @@ func validateDocumentNode(raw []byte, context string, depth int, state *document
 		if err != nil {
 			return err
 		}
+		var firstChild map[string]json.RawMessage
+		if err := json.Unmarshal(children[0], &firstChild); err != nil {
+			return fmt.Errorf("listItem must begin with a paragraph")
+		}
+		var firstType string
+		if err := json.Unmarshal(firstChild["type"], &firstType); err != nil || firstType != "paragraph" {
+			return fmt.Errorf("listItem must begin with a paragraph")
+		}
 		for _, child := range children {
 			if err := validateDocumentNode(child, "block", depth+1, state); err != nil {
 				return err
@@ -280,6 +288,7 @@ func validateDocumentMarks(raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &marks); err != nil || marks == nil {
 		return fmt.Errorf("marks must be an array")
 	}
+	seen := make(map[string]struct{}, len(marks))
 	for _, rawMark := range marks {
 		mark := make(map[string]json.RawMessage)
 		if err := json.Unmarshal(rawMark, &mark); err != nil || mark == nil {
@@ -297,6 +306,13 @@ func validateDocumentMarks(raw json.RawMessage) error {
 		default:
 			return fmt.Errorf("unsupported document mark %q", markType)
 		}
+		if _, exists := seen[markType]; exists {
+			return fmt.Errorf("duplicate document mark %q", markType)
+		}
+		seen[markType] = struct{}{}
+	}
+	if _, hasCode := seen["code"]; hasCode && len(seen) > 1 {
+		return fmt.Errorf("code mark cannot be combined with other marks")
 	}
 	return nil
 }

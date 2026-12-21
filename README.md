@@ -66,8 +66,11 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
-- Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.\n- Schema de documento ProseMirror v1 validado no backend, com armazenamento separado e compatibilidade com notas de texto existentes.
-- Paginação com limites explícitos nas listagens, metadados nos cabeçalhos e consumo paginado pelo frontend.\n- Limites de tamanho para requisições e conteúdo de notas, erros JSON padronizados com ID de requisição e logs estruturados.\n- SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
+- Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
+- Schema de documento ProseMirror v1 validado no backend, com armazenamento separado e compatibilidade com notas de texto existentes.
+- Paginação com limites explícitos nas listagens, metadados nos cabeçalhos e consumo paginado pelo frontend.
+- Limites de tamanho para requisições e conteúdo de notas, erros JSON padronizados com ID de requisição e logs estruturados.
+- SQLite em WAL, migrations versionadas e arquivos do frontend embutidos no binário.
 
 ## API inicial
 
@@ -133,7 +136,7 @@ Erros seguem o envelope `{"error":{"code":"...","message":"...","requestId":"...
 3. **SQLite é a fonte da verdade.** Não há uma cópia integral da base em memória.
 4. **A árvore é carregada sob demanda.** A primeira consulta retorna somente filhos diretos; expandir um item faz outra consulta.
 5. **Sem autenticação na primeira versão.** O servidor escuta apenas em `127.0.0.1`. Não o exponha à rede antes de implementar autenticação e proteção de acesso.
-6. **Conteúdo rico usa ProseMirror JSON v1.** Notas antigas permanecem em texto simples; a API armazena o documento e mantém uma projeção textual para pesquisa. A interface ainda usa textarea até a integração do TipTap.
+6. **Conteúdo rico usa ProseMirror JSON v1.** Notas antigas permanecem em texto simples; a API armazena o documento e mantém uma projeção textual para pesquisa. A interface ainda usa textarea até a integração do TipTap. Consulte [docs/DOCUMENT-FORMAT.md](docs/DOCUMENT-FORMAT.md) para a especificação e o contrato HTTP.
 
 ## Estrutura
 
