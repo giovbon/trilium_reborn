@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal, onSettled, For } from "solid-js";
 import { basicSetup } from "codemirror";
 import { css } from "@codemirror/lang-css";
 import { go } from "@codemirror/lang-go";
