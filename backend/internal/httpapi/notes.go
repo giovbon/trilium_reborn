@@ -218,3 +218,124 @@ func defaultMIME(noteType string) string {
 		return "text/plain"
 	}
 }
+
+
+type TrashItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Type      string `json:"type"`
+	DeletedAt string `json:"deletedAt"`
+}
+
+func (s *Server) listTrash(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT id, title, type, updated_at
+		FROM notes
+		WHERE is_deleted = 1
+		ORDER BY updated_at DESC, title COLLATE NOCASE
+	`)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not list deleted notes")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]TrashItem, 0)
+	for rows.Next() {
+		var item TrashItem
+		if err := rows.Scan(&item.ID, &item.Title, &item.Type, &item.DeletedAt); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not read deleted notes")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading deleted notes")
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) restoreNote(w http.ResponseWriter, r *http.Request) {
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not start restore transaction")
+		return
+	}
+	defer tx.Rollback()
+
+	noteID := r.PathValue("id")
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := tx.ExecContext(r.Context(), `
+		UPDATE notes SET is_deleted = 0, updated_at = ?
+		WHERE id = ? AND is_deleted = 1
+	`, now, noteID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not restore note")
+		return
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not verify restored note")
+		return
+	}
+	if rows == 0 {
+		var exists int
+		if err := tx.QueryRowContext(r.Context(), `SELECT 1 FROM notes WHERE id = ?`, noteID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "note_not_found", "Deleted note not found")
+		} else if err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not find note")
+		} else {
+			writeError(w, http.StatusConflict, "note_not_deleted", "Note is not in the trash")
+		}
+		return
+	}
+
+	// Keep existing branches. If every path to the note runs through a deleted
+	// ancestor (or it has no branch), create a root location so restoration is
+	// immediately visible and the note cannot become unreachable.
+	var reachable int
+	err = tx.QueryRowContext(r.Context(), `
+		WITH RECURSIVE reachable(id) AS (
+			SELECT b.child_id
+			FROM branches b
+			JOIN notes n ON n.id = b.child_id AND n.is_deleted = 0
+			WHERE b.parent_id IS NULL
+			UNION
+			SELECT b.child_id
+			FROM branches b
+			JOIN reachable p ON p.id = b.parent_id
+			JOIN notes n ON n.id = b.child_id AND n.is_deleted = 0
+		)
+		SELECT EXISTS(SELECT 1 FROM reachable WHERE id = ?)
+	`, noteID).Scan(&reachable)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not check restored note visibility")
+		return
+	}
+	if reachable == 0 {
+		branchID, err := newID()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "id_error", "Could not generate root location")
+			return
+		}
+		position, err := nextPosition(r.Context(), tx, nil)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not order restored note")
+			return
+		}
+		if _, err := tx.ExecContext(r.Context(), `
+			INSERT INTO branches(id, parent_id, child_id, position, created_at)
+			VALUES(?, NULL, ?, ?, ?)
+		`, branchID, noteID, position, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not make restored note visible")
+			return
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not commit note restoration")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
