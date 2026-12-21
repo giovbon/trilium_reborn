@@ -115,14 +115,54 @@ func (s *Server) createBranch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteBranch(w http.ResponseWriter, r *http.Request) {
-	result, err := s.db.ExecContext(r.Context(), `DELETE FROM branches WHERE id = ?`, r.PathValue("id"))
+	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not start transaction")
+		return
+	}
+	defer tx.Rollback()
+
+	branchID := r.PathValue("id")
+	var childID string
+	var parent sql.NullString
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT child_id, parent_id FROM branches WHERE id = ?
+	`, branchID).Scan(&childID, &parent); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "branch_not_found", "Branch not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not load branch")
+		}
+		return
+	}
+
+	var locations int
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT COUNT(*) FROM branches WHERE child_id = ?
+	`, childID).Scan(&locations); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not count note locations")
+		return
+	}
+	if locations <= 1 {
+		writeError(w, http.StatusConflict, "last_branch", "Esta é a última localização da nota. Exclua a nota para removê-la da árvore.")
+		return
+	}
+
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM branches WHERE id = ?`, branchID); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not remove branch")
 		return
 	}
-	rows, err := result.RowsAffected()
-	if err != nil || rows == 0 {
-		writeError(w, http.StatusNotFound, "branch_not_found", "Branch not found")
+	var parentID *string
+	if parent.Valid {
+		value := parent.String
+		parentID = &value
+	}
+	if err := compactBranchPositions(r.Context(), tx, parentID); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not reorder remaining branches")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not save branch removal")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
