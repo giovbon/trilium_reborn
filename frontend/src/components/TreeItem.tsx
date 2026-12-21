@@ -84,7 +84,7 @@ export default function TreeItem(props: Props) {
           selected: props.selectedId() === props.node.noteId,
         }}
         style={{ "--depth": props.depth }}
-        draggable={true}
+        draggable="true"
         onDragStart={startDrag}
         onDragOver={(event) => {
           event.preventDefault();
