@@ -44,8 +44,19 @@ export interface Attribute {
   updatedAt: string;
 }
 
-interface APIError {
+interface APIErrorPayload {
   error?: { code?: string; message?: string };
+}
+
+export class APIError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "APIError";
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -59,13 +70,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
+    let code: string | undefined;
     try {
-      const body = (await response.json()) as APIError;
+      const body = (await response.json()) as APIErrorPayload;
       detail = body.error?.message ?? detail;
+      code = body.error?.code;
     } catch {
       // Keep the HTTP status as the error message.
     }
-    throw new Error(detail);
+    throw new APIError(detail, response.status, code);
   }
 
   if (response.status === 204) return undefined as T;
@@ -98,7 +111,7 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  updateNote(id: string, input: { title: string; content: string }): Promise<Note> {
+  updateNote(id: string, input: { title: string; content: string; expectedUpdatedAt: string }): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(input),
