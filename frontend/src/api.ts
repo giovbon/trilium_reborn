@@ -25,6 +25,18 @@ export interface SearchResult {
   snippet: string;
 }
 
+export interface Attribute {
+  id: string;
+  noteId: string;
+  kind: "label" | "relation";
+  name: string;
+  value: string;
+  isInheritable: boolean;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface APIError {
   error?: { code?: string; message?: string };
 }
@@ -81,6 +93,30 @@ export const api = {
   },
   deleteNote(id: string): Promise<void> {
     return request<void>(`/api/notes/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  createBranch(parentId: string, childId: string): Promise<{ branchId: string; status: string }> {
+    return request<{ branchId: string; status: string }>("/api/branches", {
+      method: "POST",
+      body: JSON.stringify({ parentId, childId }),
+    });
+  },
+  updateBranch(branchId: string, parentId: string | null, position?: number): Promise<{ branchId: string; status: string }> {
+    return request<{ branchId: string; status: string }>(`/api/branches/${encodeURIComponent(branchId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ parentId, ...(position === undefined ? {} : { position }) }),
+    });
+  },
+  attributes(noteId: string): Promise<Attribute[]> {
+    return request<Attribute[]>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
+  },
+  createAttribute(noteId: string, input: Pick<Attribute, "kind" | "name" | "value" | "isInheritable">): Promise<Attribute> {
+    return request<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  deleteAttribute(id: string): Promise<void> {
+    return request<void>(`/api/attributes/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
   search(query: string): Promise<SearchResult[]> {
     return request<SearchResult[]>(`/api/search?q=${encodeURIComponent(query)}`);
