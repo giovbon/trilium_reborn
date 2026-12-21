@@ -17,6 +17,13 @@ export interface Note {
   updatedAt: string;
 }
 
+export interface TrashItem {
+  id: string;
+  title: string;
+  type: string;
+  deletedAt: string;
+}
+
 export interface SearchResult {
   noteId: string;
   title: string;
@@ -73,6 +80,12 @@ export const api = {
   },
   note(id: string): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`);
+  },
+  trash(): Promise<TrashItem[]> {
+    return request<TrashItem[]>("/api/trash");
+  },
+  restoreNote(id: string): Promise<void> {
+    return request<void>(`/api/notes/${encodeURIComponent(id)}/restore`, { method: "POST" });
   },
   createNote(input: {
     title: string;
