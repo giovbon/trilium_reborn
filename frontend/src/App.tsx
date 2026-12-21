@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { api, type Note, type SearchResult, type TreeItem as TreeNodeData } from "./api";
+import { api, type Attribute, type Note, type SearchResult, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 
 export default function App() {
@@ -15,6 +15,11 @@ export default function App() {
   const [busy, setBusy] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [message, setMessage] = createSignal("");
+  const [attributes, setAttributes] = createSignal<Attribute[]>([]);
+  const [attributeKind, setAttributeKind] = createSignal<"label" | "relation">("label");
+  const [attributeName, setAttributeName] = createSignal("");
+  const [attributeValue, setAttributeValue] = createSignal("");
+  const [attributeInheritable, setAttributeInheritable] = createSignal(false);
 
   async function refreshRoot() {
     try {
@@ -32,6 +37,7 @@ export default function App() {
       setNote(result);
       setTitle(result.title);
       setContent(result.content);
+      setAttributes(await api.attributes(id));
       setSearchResults(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível abrir a nota");
@@ -89,9 +95,69 @@ export default function App() {
       setSelectedId(null);
       setTitle("");
       setContent("");
+      setAttributes([]);
       setMessage("Nota excluída");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao excluir nota");
+    }
+  }
+
+
+  async function moveBranch(branchId: string, parentId: string | null, position?: number) {
+    setMessage("");
+    try {
+      await api.updateBranch(branchId, parentId, position);
+      await refreshRoot();
+      setTreeRevision((value) => value + 1);
+      setMessage("Hierarquia atualizada");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível mover a ramificação");
+    }
+  }
+
+  async function linkSelectedNote(parentId: string) {
+    const childId = selectedId();
+    if (!childId || childId === parentId) return;
+    setMessage("");
+    try {
+      await api.createBranch(parentId, childId);
+      await refreshRoot();
+      setTreeRevision((value) => value + 1);
+      setMessage("Nota adicionada neste local (mesma nota, sem duplicar conteúdo)");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível adicionar a nota aqui");
+    }
+  }
+
+  async function addAttribute(event: SubmitEvent) {
+    event.preventDefault();
+    const current = note();
+    const name = attributeName().trim();
+    if (!current || !name) return;
+    try {
+      const created = await api.createAttribute(current.id, {
+        kind: attributeKind(),
+        name,
+        value: attributeValue().trim(),
+        isInheritable: attributeInheritable(),
+      });
+      setAttributes((items) => [...items, created]);
+      setAttributeName("");
+      setAttributeValue("");
+      setAttributeInheritable(false);
+      setMessage("Atributo adicionado");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível adicionar o atributo");
+    }
+  }
+
+  async function removeAttribute(attributeId: string) {
+    try {
+      await api.deleteAttribute(attributeId);
+      setAttributes((items) => items.filter((item) => item.id !== attributeId));
+      setMessage("Atributo removido");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível remover o atributo");
     }
   }
 
@@ -153,15 +219,20 @@ export default function App() {
             <Show when={rootNodes().length > 0} fallback={<div class="empty-tree">Ainda não há notas.<br />Crie sua primeira nota.</div>}>
               <ul class="tree-root">
                 <For each={rootNodes()}>
-                  {(node) => (
+                  {(node, index) => (
                     <TreeItem
                       node={node}
+                      parentId={null}
+                      position={index()}
+                      siblingCount={rootNodes().length}
                       depth={0}
                       selectedId={selectedId}
                       treeRevision={treeRevision}
                       titleOverrides={titleOverrides}
                       onSelect={openNote}
                       onCreateChild={createNote}
+                      onMoveBranch={moveBranch}
+                      onLinkSelected={linkSelectedNote}
                     />
                   )}
                 </For>
@@ -199,6 +270,40 @@ export default function App() {
                 onInput={(event) => setContent(event.currentTarget.value)}
                 spellcheck={true}
               />
+              <section class="attributes-panel">
+                <div class="attributes-heading">
+                  <span>ATRIBUTOS</span>
+                  <span class="attribute-count">{attributes().length}</span>
+                </div>
+                <Show when={attributes().length > 0} fallback={<p class="attributes-empty">Nenhum atributo nesta nota.</p>}>
+                  <div class="attribute-list">
+                    <For each={attributes()}>
+                      {(attribute) => (
+                        <div class="attribute-chip">
+                          <span class={`attribute-kind kind-${attribute.kind}`}>{attribute.kind === "label" ? "label" : "relation"}</span>
+                          <strong>{attribute.name}</strong>
+                          <Show when={attribute.value}><span class="attribute-value">{attribute.value}</span></Show>
+                          <Show when={attribute.isInheritable}><span class="attribute-inheritable" title="Herdável">↳</span></Show>
+                          <button type="button" class="attribute-remove" title="Remover atributo" aria-label="Remover atributo" onClick={() => removeAttribute(attribute.id)}>×</button>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+                <form class="attribute-form" onSubmit={addAttribute}>
+                  <select aria-label="Tipo de atributo" value={attributeKind()} onChange={(event) => setAttributeKind(event.currentTarget.value as "label" | "relation")}>
+                    <option value="label">Label</option>
+                    <option value="relation">Relation</option>
+                  </select>
+                  <input aria-label="Nome do atributo" placeholder="Nome" value={attributeName()} onInput={(event) => setAttributeName(event.currentTarget.value)} />
+                  <input aria-label="Valor do atributo" placeholder="Valor (opcional)" value={attributeValue()} onInput={(event) => setAttributeValue(event.currentTarget.value)} />
+                  <label class="attribute-inherit-option">
+                    <input type="checkbox" checked={attributeInheritable()} onChange={(event) => setAttributeInheritable(event.currentTarget.checked)} />
+                    Herdável
+                  </label>
+                  <button class="button button-quiet" type="submit" disabled={!attributeName().trim()}>Adicionar</button>
+                </form>
+              </section>
             </article>
           </Show>
         </main>
