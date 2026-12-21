@@ -263,8 +263,8 @@ export default function App() {
             <button class="icon-button" type="button" title="Criar nota na raiz" onClick={() => createNote(null)}>＋</button>
           </div>
           <nav class="sidebar-nav" aria-label="Navegação do espaço de trabalho">
-            <button classList={{ "sidebar-nav-button": true, active: sidebarView() === "notes" }} type="button" onClick={showNotes}>Notas</button>
-            <button classList={{ "sidebar-nav-button": true, active: sidebarView() === "trash" }} type="button" onClick={showTrash}>
+            <button class={sidebarView() === "notes" ? "sidebar-nav-button active" : "sidebar-nav-button"} type="button" onClick={showNotes}>Notas</button>
+            <button class={sidebarView() === "trash" ? "sidebar-nav-button active" : "sidebar-nav-button"} type="button" onClick={showTrash}>
               Lixeira <span class="sidebar-nav-count">{trashItems().length}</span>
             </button>
           </nav>
