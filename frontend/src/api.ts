@@ -55,6 +55,10 @@ export interface Note {
   updatedAt: string;
 }
 
+export interface InheritedAttribute extends Attribute {
+  sourceNoteTitle: string;
+}
+
 export interface TrashItem {
   id: string;
   title: string;
@@ -205,6 +209,9 @@ export const api = {
   },
   attributes(noteId: string): Promise<Attribute[]> {
     return requestAll<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
+  },
+  inheritedAttributes(noteId: string): Promise<InheritedAttribute[]> {
+    return requestAll<InheritedAttribute>(`/api/notes/${encodeURIComponent(noteId)}/inherited-attributes`);
   },
   createAttribute(noteId: string, input: Pick<Attribute, "kind" | "name" | "value" | "isInheritable">): Promise<Attribute> {
     return request<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`, {

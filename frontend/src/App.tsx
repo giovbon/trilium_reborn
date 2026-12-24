@@ -30,6 +30,8 @@ export default function App() {
   const [backlinks, setBacklinks] = createSignal<SearchResult[]>([]);
   const [backlinkError, setBacklinkError] = createSignal("");
   const [attributes, setAttributes] = createSignal<Attribute[]>([]);
+  const [inheritedAttributes, setInheritedAttributes] = createSignal<import("./api").InheritedAttribute[]>([]);
+  const [inheritedAttributeError, setInheritedAttributeError] = createSignal("");
   const [attributeKind, setAttributeKind] = createSignal<"label" | "relation">("label");
   const [attributeName, setAttributeName] = createSignal("");
   const [attributeValue, setAttributeValue] = createSignal("");
@@ -213,6 +215,20 @@ export default function App() {
     setMessage("Versão mais recente carregada. Suas alterações locais foram descartadas.");
   }
 
+  async function loadInheritedAttributes(id: string) {
+    try {
+      const items = await api.inheritedAttributes(id);
+      if (selectedId() === id) {
+        setInheritedAttributes(items);
+        setInheritedAttributeError("");
+      }
+    } catch (error) {
+      if (selectedId() === id) {
+        setInheritedAttributeError(error instanceof Error ? error.message : "Falha ao carregar atributos herdados");
+      }
+    }
+  }
+
   async function loadBacklinks(id: string) {
     try {
       const items = await api.backlinks(id);
@@ -231,7 +247,10 @@ export default function App() {
     setMessage("");
     try {
       const result = await api.note(id);
-      const loadedAttributes = await api.attributes(id);
+      const [loadedAttributes, loadedInheritedAttributes] = await Promise.all([
+        api.attributes(id),
+        api.inheritedAttributes(id),
+      ]);
       if (request !== openRequest) return;
       cancelAutoSaveTimer();
       noteSession += 1;
@@ -242,6 +261,8 @@ export default function App() {
       setContent(result.content);
       setRichDocument(result.document ?? null);
       setAttributes(loadedAttributes);
+      setInheritedAttributes(loadedInheritedAttributes);
+      setInheritedAttributeError("");
       setBacklinks([]);
       setBacklinkError("");
       void loadBacklinks(id);
@@ -319,6 +340,8 @@ export default function App() {
     try {
       await api.updateBranch(branchId, parentId, position);
       await refreshRoot();
+      const currentId = selectedId();
+      if (currentId) void loadInheritedAttributes(currentId);
       setMessage("Hierarquia atualizada");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível mover a ramificação");
@@ -338,6 +361,7 @@ export default function App() {
     try {
       await api.createBranch(parentId, childId);
       await refreshRoot();
+      void loadInheritedAttributes(childId);
       const childTitle = title().trim() || note()?.title || "Nota sem título";
       setMessage(`"${childTitle}" agora também aparece dentro de "${parentTitle}". A localização anterior foi mantida.`);
     } catch (error) {
@@ -349,6 +373,8 @@ export default function App() {
     try {
       await api.deleteBranch(branchId);
       await refreshRoot();
+      const currentId = selectedId();
+      if (currentId) void loadInheritedAttributes(currentId);
       setMessage("Localização removida. A nota e seu conteúdo foram mantidos.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível desvincular esta localização");
@@ -621,6 +647,28 @@ export default function App() {
                   </label>
                   <button class="button button-quiet" type="submit" disabled={!attributeName().trim()}>Adicionar</button>
                 </form>
+                <div class="attributes-heading" style={{ "margin-top": "18px" }}>
+                  <span>HERDADOS DOS ANCESTRAIS</span>
+                  <span class="attribute-count">{inheritedAttributes().length}</span>
+                </div>
+                <Show when={inheritedAttributeError()}>
+                  <p class="attributes-empty">{inheritedAttributeError()}</p>
+                </Show>
+                <Show when={inheritedAttributes().length > 0} fallback={<p class="attributes-empty">Nenhum atributo herdável nos ancestrais.</p>}>
+                  <div class="attribute-list">
+                    <For each={inheritedAttributes()}>
+                      {(attribute) => (
+                        <div class="attribute-chip" title={`Herdado de ${attribute.sourceNoteTitle}`}>
+                          <span class="attribute-kind">herdado</span>
+                          <span class={`attribute-kind kind-${attribute.kind}`}>{attribute.kind}</span>
+                          <strong>{attribute.name}</strong>
+                          <Show when={attribute.value}><span class="attribute-value">{attribute.value}</span></Show>
+                          <span class="attribute-value">de {attribute.sourceNoteTitle}</span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </section>
             </article>
           </Show>

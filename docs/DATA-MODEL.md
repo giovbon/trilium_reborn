@@ -18,7 +18,18 @@ O conjunto de relações deve permanecer acíclico. A API verifica ciclos ao ane
 
 ## attributes
 
-Atributos `label` e `relation`, com nome, valor, ordenação e flag de herança. A interpretação de herança e as regras completas de compatibilidade com Trilium ainda precisam ser especificadas.
+Atributos `label` e `relation`, com nome, valor, ordenação e flag `is_inheritable`.
+
+A herança é calculada na leitura, sem criar cópias na tabela:
+
+- A nota recebe os atributos de seus ancestrais cuja própria flag `is_inheritable` é verdadeira.
+- A busca percorre todas as relações `branches`, portanto considera todos os caminhos quando uma nota possui múltiplos pais. Um ancestral alcançado por mais de um caminho contribui uma única vez por ID de atributo.
+- Um atributo herdado continua pertencendo à nota de origem; o resultado da API informa o título dessa origem e a interface o exibe como somente leitura.
+- A flag pertence ao atributo. Uma nota intermediária não precisa repetir ou reexportar o atributo para que ele continue chegando aos descendentes.
+- Notas excluídas logicamente não transmitem atributos; a travessia não atravessa um ancestral excluído.
+- Atributos locais da própria nota não aparecem na coleção herdada. Atributos homônimos de ancestrais diferentes permanecem distintos.
+
+O endpoint `GET /api/notes/{id}/inherited-attributes` retorna essa coleção e aceita a mesma paginação das demais listagens.
 
 ## notes_fts
 

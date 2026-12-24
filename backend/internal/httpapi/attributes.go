@@ -20,6 +20,11 @@ type Attribute struct {
 	UpdatedAt     string `json:"updatedAt"`
 }
 
+type InheritedAttribute struct {
+	Attribute
+	SourceNoteTitle string `json:"sourceNoteTitle"`
+}
+
 type createAttributeRequest struct {
 	Kind          string `json:"kind"`
 	Name          string `json:"name"`
@@ -66,6 +71,95 @@ func (s *Server) listAttributes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading attributes")
 		return
 	}
+	writePageHeaders(w, page, total)
+	writeJSON(w, http.StatusOK, items)
+}
+
+
+const inheritedAttributesCTE = `WITH RECURSIVE ancestors(note_id) AS (
+	SELECT b.parent_id
+	FROM branches b
+	JOIN notes parent ON parent.id = b.parent_id AND parent.is_deleted = 0
+	WHERE b.child_id = ? AND b.parent_id IS NOT NULL
+	UNION
+	SELECT b.parent_id
+	FROM branches b
+	JOIN ancestors a ON a.note_id = b.child_id
+	JOIN notes child ON child.id = b.child_id AND child.is_deleted = 0
+	JOIN notes parent ON parent.id = b.parent_id AND parent.is_deleted = 0
+	WHERE b.parent_id IS NOT NULL
+)`
+
+func (s *Server) listInheritedAttributes(w http.ResponseWriter, r *http.Request) {
+	page, err := parsePagination(r, defaultPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
+
+	noteID := r.PathValue("id")
+	var exists int
+	if err := s.db.QueryRowContext(r.Context(),
+		`SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0`, noteID,
+	).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not validate note")
+		}
+		return
+	}
+
+	countQuery := inheritedAttributesCTE + `
+		SELECT COUNT(*)
+		FROM attributes a
+		JOIN ancestors ancestor ON ancestor.note_id = a.note_id
+		JOIN notes source ON source.id = a.note_id AND source.is_deleted = 0
+		WHERE a.is_inheritable = 1
+	`
+	var total int64
+	if err := s.db.QueryRowContext(r.Context(), countQuery, noteID).Scan(&total); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not count inherited attributes")
+		return
+	}
+
+	listQuery := inheritedAttributesCTE + `
+		SELECT a.id, a.note_id, a.kind, a.name, a.value, a.is_inheritable,
+		       a.position, a.created_at, a.updated_at, source.title
+		FROM attributes a
+		JOIN ancestors ancestor ON ancestor.note_id = a.note_id
+		JOIN notes source ON source.id = a.note_id AND source.is_deleted = 0
+		WHERE a.is_inheritable = 1
+		ORDER BY source.title COLLATE NOCASE, a.position, a.name COLLATE NOCASE, a.id
+		LIMIT ? OFFSET ?
+	`
+	rows, err := s.db.QueryContext(r.Context(), listQuery, noteID, page.Limit, page.Offset)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not load inherited attributes")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]InheritedAttribute, 0)
+	for rows.Next() {
+		var item InheritedAttribute
+		var inheritable int
+		if err := rows.Scan(
+			&item.ID, &item.NoteID, &item.Kind, &item.Name, &item.Value,
+			&inheritable, &item.Position, &item.CreatedAt, &item.UpdatedAt,
+			&item.SourceNoteTitle,
+		); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not read inherited attributes")
+			return
+		}
+		item.IsInheritable = inheritable != 0
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not finish reading inherited attributes")
+		return
+	}
+
 	writePageHeaders(w, page, total)
 	writeJSON(w, http.StatusOK, items)
 }

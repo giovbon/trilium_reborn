@@ -43,6 +43,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/branches/{id}", s.deleteBranch)
 	s.mux.HandleFunc("GET /api/notes/{id}/backlinks", s.backlinks)
 	s.mux.HandleFunc("GET /api/notes/{id}/attributes", s.listAttributes)
+	s.mux.HandleFunc("GET /api/notes/{id}/inherited-attributes", s.listInheritedAttributes)
 	s.mux.HandleFunc("POST /api/notes/{id}/attributes", s.createAttribute)
 	s.mux.HandleFunc("DELETE /api/attributes/{id}", s.deleteAttribute)
 	s.mux.HandleFunc("GET /api/search", s.search)

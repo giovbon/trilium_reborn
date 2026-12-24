@@ -31,7 +31,7 @@
 
 ## Marco 3 — Recursos de conhecimento
 
-- [ ] Herança de atributos com regras testadas.
+- [x] Herança de atributos calculada pelos ancestrais ativos, deduplicada em DAGs e coberta por testes.
 - [ ] Anexos e blobs com armazenamento por hash.
 - [ ] Exportação e backup.
 
