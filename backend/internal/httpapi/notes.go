@@ -167,6 +167,8 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sets := make([]string, 0, 3)
 	args := make([]any, 0, 5)
+	updatedTitle := ""
+	hasTitle := false
 	if req.Title != nil {
 		title := strings.TrimSpace(*req.Title)
 		if title == "" || len(title) > 500 {
@@ -175,6 +177,8 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		}
 		sets = append(sets, "title = ?")
 		args = append(args, title)
+		updatedTitle = title
+		hasTitle = true
 	}
 	if req.Type != nil {
 		if *req.Type == "" || len(*req.Type) > 40 {
@@ -233,7 +237,15 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		query += " AND updated_at = ?"
 		args = append(args, *req.ExpectedUpdatedAt)
 	}
-	result, err := s.db.ExecContext(r.Context(), query, args...)
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not start note update transaction")
+		return
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(r.Context(), query, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not update note")
 		return
@@ -246,7 +258,7 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 	if rows == 0 {
 		if req.ExpectedUpdatedAt != nil {
 			var exists int
-			err := s.db.QueryRowContext(r.Context(), "SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0", id).Scan(&exists)
+			err := tx.QueryRowContext(r.Context(), "SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0", id).Scan(&exists)
 			if errors.Is(err, sql.ErrNoRows) {
 				writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
 			} else if err != nil {
@@ -257,6 +269,16 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusNotFound, "note_not_found", "Note not found")
+		return
+	}
+	if hasTitle {
+		if err := s.updateLinksToNote(r.Context(), tx, id, updatedTitle); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not update links to the renamed note")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not save note update")
 		return
 	}
 	s.getNote(w, r)
@@ -304,7 +326,6 @@ func defaultMIME(noteType string) string {
 		return "text/plain"
 	}
 }
-
 
 type TrashItem struct {
 	ID        string `json:"id"`

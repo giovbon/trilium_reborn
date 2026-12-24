@@ -168,7 +168,6 @@ func (s *Server) deleteBranch(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-
 // updateBranchRequest moves a branch to another parent and/or changes its
 // zero-based position among that parent's children. parentId is required;
 // JSON null means the notebook root.

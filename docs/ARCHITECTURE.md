@@ -8,8 +8,8 @@ Construir uma aplicação de conhecimento pessoal acessível pelo navegador, com
 
 - `notes`: identidade, metadados e conteúdo lógico da nota.
 - `branches`: relações hierárquicas entre notas. A mesma nota pode ter mais de um pai.
-- `attributes`: metadados tipados associados a uma nota.
-- `note_attachments`: referências de anexos associadas às notas.
+- `attributes`: metadados no formato de labels associados a uma nota.
+- `note_attachments`: referências de anexos posicionadas na árvore sob notas ou na raiz.
 - `blobs`: metadados de conteúdo imutável endereçado por SHA-256; os bytes ficam no diretório de blobs.
 - `notes_fts`: índice derivado para pesquisa, mantido por triggers SQLite.
 - Exportações e backups são empacotados em ZIP; o backup inclui snapshot SQLite independente e os blobs, e a exportação portátil inclui dados JSON e blobs.
@@ -38,7 +38,7 @@ No WSL, Vite funciona como servidor de desenvolvimento e encaminha `/api` ao Go.
 
 - Single-user e local-only.
 - Sem autenticação; o listener padrão é `127.0.0.1`.
-- A interface ainda usa texto simples; a integração visual do TipTap será uma etapa posterior.
+- A interface usa um painel de detalhes à direita para atributos, atributos herdados e backlinks; a barra lateral de notas é redimensionável.
 - Sem sincronização ou colaboração.
 - Sem execução de scripts de notas.
 - Sem importação automática da base Trilium.

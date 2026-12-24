@@ -75,7 +75,6 @@ func (s *Server) listAttributes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-
 const inheritedAttributesCTE = `WITH RECURSIVE ancestors(note_id) AS (
 	SELECT b.parent_id
 	FROM branches b
@@ -170,8 +169,11 @@ func (s *Server) createAttribute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Kind = strings.TrimSpace(req.Kind)
+	if req.Kind == "" {
+		req.Kind = "label"
+	}
 	req.Name = strings.TrimSpace(req.Name)
-	if (req.Kind != "label" && req.Kind != "relation") || req.Name == "" || len(req.Name) > 200 || len(req.Value) > 4000 {
+	if req.Kind != "label" || req.Name == "" || len(req.Name) > 200 || len(req.Value) > 4000 {
 		writeError(w, http.StatusBadRequest, "invalid_attribute", "Attribute kind, name or value is invalid")
 		return
 	}

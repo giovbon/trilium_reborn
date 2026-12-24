@@ -75,7 +75,7 @@ func TestInheritedAttributesTraverseAllParentsAndDeduplicateCommonAncestor(t *te
 	rootInherited := createInheritedTestAttribute(t, handler, root.ID, "label", "project", "notes-core", true)
 	createInheritedTestAttribute(t, handler, root.ID, "label", "private", "no", false)
 	parentAInherited := createInheritedTestAttribute(t, handler, parentA.ID, "label", "area", "backend", true)
-	parentBInherited := createInheritedTestAttribute(t, handler, parentB.ID, "relation", "related", "architecture", true)
+	parentBInherited := createInheritedTestAttribute(t, handler, parentB.ID, "label", "related", "architecture", true)
 	createInheritedTestAttribute(t, handler, child.ID, "label", "local-only", "yes", true)
 
 	items, response := getInheritedTestAttributes(t, handler, child.ID, "")
@@ -146,6 +146,39 @@ func TestInheritedAttributesDoNotCrossDeletedAncestor(t *testing.T) {
 	items, _ := getInheritedTestAttributes(t, handler, child.ID, "")
 	if len(items) != 0 {
 		t.Fatalf("deleted ancestor still contributed attributes: %#v", items)
+	}
+}
+
+func TestCreateAttributeDefaultsToLabelAndRejectsRelation(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "labels-only.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer db.Close()
+	handler := New(db, nil)
+	note := createTestNote(t, handler, "Labels", nil)
+
+	body, _ := json.Marshal(map[string]any{"name": "status", "value": "draft"})
+	request := httptest.NewRequest(http.MethodPost, "/api/notes/"+note.ID+"/attributes", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create attribute without kind status = %d; body = %s", response.Code, response.Body.String())
+	}
+	var item Attribute
+	if err := json.Unmarshal(response.Body.Bytes(), &item); err != nil {
+		t.Fatalf("decode attribute: %v", err)
+	}
+	if item.Kind != "label" {
+		t.Fatalf("attribute kind = %q, want label", item.Kind)
+	}
+
+	body, _ = json.Marshal(map[string]any{"kind": "relation", "name": "related", "value": "other"})
+	request = httptest.NewRequest(http.MethodPost, "/api/notes/"+note.ID+"/attributes", bytes.NewReader(body))
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("create relation attribute status = %d, want 400; body = %s", response.Code, response.Body.String())
 	}
 }
 

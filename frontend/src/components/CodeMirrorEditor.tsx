@@ -107,7 +107,7 @@ function languageExtension(language: CodeLanguage): Extension {
 
 const editorTheme = EditorView.theme({
   "&": {
-    height: "min(68vh, 900px)",
+    height: "100%",
     backgroundColor: "#11161d",
     color: "#cbd5df",
     fontSize: "13px",

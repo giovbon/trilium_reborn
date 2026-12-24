@@ -1,5 +1,17 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { type TreeItem as TreeNodeData } from "../api";
+import { Icon } from "./Icons";
+
+export const ATTACHMENT_DRAG_MIME = "application/x-notes-attachment";
+
+export interface TreeMenuAnchor {
+  node: TreeNodeData;
+  parentId: string | null;
+  position: number;
+  siblingCount: number;
+  x: number;
+  y: number;
+}
 
 interface Props {
   node: TreeNodeData;
@@ -11,20 +23,21 @@ interface Props {
   canExpand: boolean;
   loading: boolean;
   selectedId: () => string | null;
-  selectedTitle: () => string;
-  onExpandedChange: (branchId: string, noteId: string, expanded: boolean) => void;
   titleOverrides: () => Record<string, string>;
+  onExpandedChange: (branchId: string, noteId: string, expanded: boolean) => void;
   onSelect: (id: string) => void;
-  onCreateChild: (parentId: string, branchId: string) => Promise<void>;
+  onOpenMenu: (anchor: TreeMenuAnchor) => void;
   onMoveBranch: (branchId: string, parentId: string | null, position?: number) => Promise<void>;
-  onLinkSelected: (parentId: string, parentTitle: string) => Promise<void>;
-  onUnlinkBranch: (branchId: string) => Promise<void>;
+  onMoveAttachment: (attachmentId: string, parentId: string | null) => Promise<void>;
+  onLinkSelected?: (parentId: string, parentTitle: string) => Promise<void>;
 }
 
 export default function TreeItem(props: Props) {
   const nodeTitle = () => props.titleOverrides()[props.node.noteId] ?? props.node.title;
+  const [dropActive, setDropActive] = createSignal(false);
 
-  function toggle() {
+  function toggle(event: MouseEvent) {
+    event.stopPropagation();
     props.onExpandedChange(props.node.branchId, props.node.noteId, !props.isExpanded);
   }
 
@@ -36,28 +49,39 @@ export default function TreeItem(props: Props) {
 
   function dropOnNode(event: DragEvent) {
     event.preventDefault();
-    const branchId = event.dataTransfer?.getData("text/plain");
+    setDropActive(false);
+    const transfer = event.dataTransfer;
+    if (!transfer) return;
+    const attachmentId = transfer.getData(ATTACHMENT_DRAG_MIME);
+    if (attachmentId) {
+      void props.onMoveAttachment(attachmentId, props.node.noteId);
+      return;
+    }
+    const branchId = transfer.getData("text/plain");
     if (!branchId || branchId === props.node.branchId) return;
     void props.onMoveBranch(branchId, props.node.noteId);
   }
 
+  function openMenu(event: MouseEvent) {
+    event.stopPropagation();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    props.onOpenMenu({
+      node: props.node,
+      parentId: props.parentId,
+      position: props.position,
+      siblingCount: props.siblingCount,
+      x: rect.right,
+      y: rect.bottom + 4,
+    });
+  }
+
   async function linkSelected(event: MouseEvent) {
     event.stopPropagation();
-    await props.onLinkSelected(props.node.noteId, nodeTitle());
-  }
-
-  async function unlinkThisLocation(event: MouseEvent) {
-    event.stopPropagation();
     try {
-      await props.onUnlinkBranch(props.node.branchId);
+      await props.onLinkSelected?.(props.node.noteId, nodeTitle());
     } catch {
-      // The App already displays the API error in the editor status area.
+      // The App displays the API error in the editor status area.
     }
-  }
-
-  async function addChild(event: MouseEvent) {
-    event.stopPropagation();
-    await props.onCreateChild(props.node.noteId, props.node.branchId);
   }
 
   return (
@@ -66,6 +90,7 @@ export default function TreeItem(props: Props) {
         class={{
           "tree-row": true,
           selected: props.selectedId() === props.node.noteId,
+          "drop-target": dropActive(),
         }}
         style={{ "--depth": props.depth }}
         draggable="true"
@@ -73,6 +98,11 @@ export default function TreeItem(props: Props) {
         onDragOver={(event) => {
           event.preventDefault();
           if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+          if (!dropActive()) setDropActive(true);
+        }}
+        onDragLeave={(event) => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) setDropActive(false);
         }}
         onDrop={dropOnNode}
       >
@@ -84,57 +114,48 @@ export default function TreeItem(props: Props) {
           disabled={!props.canExpand}
           onClick={toggle}
         >
-          <Show when={props.loading} fallback={props.canExpand ? (props.isExpanded ? "⌄" : "›") : "·"}>
+          <Show
+            when={props.loading}
+            fallback={
+              <Show when={props.canExpand}>
+                <Icon name={props.isExpanded ? "chevron-down" : "chevron-right"} size={14} />
+              </Show>
+            }
+          >
             <span class="spinner" />
           </Show>
         </button>
-        <button class="tree-label" type="button" onClick={() => props.onSelect(props.node.noteId)} title={nodeTitle()}>
-          <span class="tree-icon">{props.node.type === "code" ? "‹›" : "▤"}</span>
+        <button
+          class="tree-label"
+          type="button"
+          onClick={() => props.onSelect(props.node.noteId)}
+          title={nodeTitle()}
+        >
+          <span class="tree-icon">
+            <Icon name={props.node.type === "code" ? "code" : "file-text"} size={14} />
+          </span>
           <span class="tree-title">{nodeTitle()}</span>
         </button>
-        <div class="tree-actions">
-          <Show when={props.position > 0}>
-            <button
-              class="tree-action"
-              type="button"
-              title="Mover para cima"
-              aria-label="Mover para cima"
-              onClick={(event) => {
-                event.stopPropagation();
-                void props.onMoveBranch(props.node.branchId, props.parentId, props.position - 1);
-              }}
-            >↑</button>
-          </Show>
-          <Show when={props.position < props.siblingCount - 1}>
-            <button
-              class="tree-action"
-              type="button"
-              title="Mover para baixo"
-              aria-label="Mover para baixo"
-              onClick={(event) => {
-                event.stopPropagation();
-                void props.onMoveBranch(props.node.branchId, props.parentId, props.position + 1);
-              }}
-            >↓</button>
-          </Show>
+        <Show when={props.onLinkSelected && props.selectedId() && props.selectedId() !== props.node.noteId}>
           <button
-            class="tree-action tree-unlink-action"
+            class="tree-clone"
             type="button"
-            title="Remover somente esta localização; a nota continuará salva"
-            aria-label={`Desvincular "${nodeTitle()}" desta localização`}
-            onClick={unlinkThisLocation}
-          >Desvincular</button>
-          <Show when={props.selectedId() && props.selectedId() !== props.node.noteId}>
-            <button
-              class="tree-action tree-link-action"
-              type="button"
-              title={`Mostrar "${props.selectedTitle()}" também dentro de "${nodeTitle()}" (sem duplicar a nota)`}
-              aria-label={`Vincular a nota selecionada dentro de "${nodeTitle()}"`}
-              onClick={linkSelected}
-            >Vincular</button>
-          </Show>
-          <button class="tree-add" type="button" title="Criar nota filha" aria-label="Criar nota filha" onClick={addChild}>+</button>
-        </div>
+            title={`Clonar a nota selecionada aqui (sem duplicar o conteúdo)`}
+            aria-label={`Clonar a nota selecionada dentro de "${nodeTitle()}"`}
+            onClick={linkSelected}
+          >
+            <Icon name="link" size={14} />
+          </button>
+        </Show>
+        <button
+          class="tree-more"
+          type="button"
+          title="Ações da nota"
+          aria-label={`Ações de "${nodeTitle()}"`}
+          onClick={openMenu}
+        >
+          <Icon name="more" size={15} />
+        </button>
       </div>
     </li>
   );

@@ -12,19 +12,19 @@ import (
 	"net/http"
 	pathpkg "path"
 	"path/filepath"
-	"sync"
 	"strings"
+	"sync"
 	"time"
 )
 
 const maxRequestBodyBytes = 8 << 20
 
 type Server struct {
-	db     *sql.DB
-	static fs.FS
-	mux    *http.ServeMux
+	db      *sql.DB
+	static  fs.FS
+	mux     *http.ServeMux
 	blobDir string
-	blobMu sync.Mutex
+	blobMu  sync.Mutex
 }
 
 func New(db *sql.DB, static fs.FS) http.Handler {
@@ -59,6 +59,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/notes/{id}/inherited-attributes", s.listInheritedAttributes)
 	s.mux.HandleFunc("GET /api/notes/{id}/attachments", s.listAttachments)
 	s.mux.HandleFunc("POST /api/notes/{id}/attachments", s.uploadAttachment)
+	s.mux.HandleFunc("GET /api/attachments", s.listAttachmentsByParent)
+	s.mux.HandleFunc("PATCH /api/attachments/{id}", s.moveAttachment)
 	s.mux.HandleFunc("GET /api/backup", s.downloadBackup)
 	s.mux.HandleFunc("GET /api/export", s.downloadExport)
 	s.mux.HandleFunc("GET /api/attachments/{id}/download", s.downloadAttachment)
@@ -66,6 +68,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/notes/{id}/attributes", s.createAttribute)
 	s.mux.HandleFunc("DELETE /api/attributes/{id}", s.deleteAttribute)
 	s.mux.HandleFunc("GET /api/search", s.search)
+	s.mux.HandleFunc("GET /api/notes/suggest", s.suggestNotes)
 	s.mux.HandleFunc("/", s.serveFrontend)
 }
 

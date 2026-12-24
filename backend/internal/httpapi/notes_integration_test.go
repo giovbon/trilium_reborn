@@ -73,7 +73,6 @@ func fstestMapFS() fstest.MapFS {
 	return fstest.MapFS{}
 }
 
-
 func TestDeleteBranchRemovesOnlyOneLocationAndCompactsOrder(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "delete-branch.db"))
 	if err != nil {
@@ -173,7 +172,6 @@ func TestDeleteBranchRejectsLastLocation(t *testing.T) {
 		t.Fatalf("note should remain accessible, got status %d", response.Code)
 	}
 }
-
 
 func TestTrashListsOnlyDeletedNotes(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "trash-list.db"))
@@ -352,8 +350,6 @@ func TestUpdateNotePersistsTitleAndContent(t *testing.T) {
 		t.Fatalf("reloaded note = %#v; persisted values differ", loaded)
 	}
 }
-
-
 
 func TestUpdateNoteRejectsStaleVersion(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "note-version.db"))

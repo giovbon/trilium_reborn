@@ -294,22 +294,32 @@ func validateDocumentMarks(raw json.RawMessage) error {
 		if err := json.Unmarshal(rawMark, &mark); err != nil || mark == nil {
 			return fmt.Errorf("mark must be a JSON object")
 		}
-		
+
 		var markType string
 		if err := json.Unmarshal(mark["type"], &markType); err != nil || markType == "" {
 			return fmt.Errorf("mark requires a string type")
 		}
 		switch markType {
 		case "bold", "italic", "strike", "code":
-            if err := rejectDocumentKeys(mark, "type"); err != nil { return err }
-        case "internalLink":
-            if err := rejectDocumentKeys(mark, "type", "attrs"); err != nil { return err }
-            var attrs map[string]json.RawMessage
-            if err := json.Unmarshal(mark["attrs"], &attrs); err != nil || attrs == nil { return fmt.Errorf("internalLink requires attrs") }
-            if err := rejectDocumentKeys(attrs, "noteId"); err != nil { return err }
-            var id string
-            if err := json.Unmarshal(attrs["noteId"], &id); err != nil || !validNoteID(id) { return fmt.Errorf("invalid internalLink noteId") }
-        default:
+			if err := rejectDocumentKeys(mark, "type"); err != nil {
+				return err
+			}
+		case "internalLink":
+			if err := rejectDocumentKeys(mark, "type", "attrs"); err != nil {
+				return err
+			}
+			var attrs map[string]json.RawMessage
+			if err := json.Unmarshal(mark["attrs"], &attrs); err != nil || attrs == nil {
+				return fmt.Errorf("internalLink requires attrs")
+			}
+			if err := rejectDocumentKeys(attrs, "noteId"); err != nil {
+				return err
+			}
+			var id string
+			if err := json.Unmarshal(attrs["noteId"], &id); err != nil || !validNoteID(id) {
+				return fmt.Errorf("invalid internalLink noteId")
+			}
+		default:
 			return fmt.Errorf("unsupported document mark %q", markType)
 		}
 		if _, exists := seen[markType]; exists {

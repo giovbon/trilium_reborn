@@ -5,6 +5,13 @@ export interface TreeItem {
   type: string;
   updatedAt: string;
   hasChildren: boolean;
+  hasAttachments: boolean;
+}
+
+export interface NoteSuggestion {
+  noteId: string;
+  title: string;
+  type: string;
 }
 
 export interface TreePage {
@@ -68,6 +75,7 @@ export interface InheritedAttribute extends Attribute {
 export interface Attachment {
   id: string;
   noteId: string;
+  parentId: string | null;
   sha256: string;
   fileName: string;
   mediaType: string;
@@ -93,7 +101,7 @@ export interface SearchResult {
 export interface Attribute {
   id: string;
   noteId: string;
-  kind: "label" | "relation";
+  kind: "label";
   name: string;
   value: string;
   isInheritable: boolean;
@@ -252,10 +260,20 @@ export const api = {
   attachments(noteId: string): Promise<Attachment[]> {
     return requestAll<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`);
   },
+  attachmentsAt(parentId: string | null): Promise<Attachment[]> {
+    const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : "";
+    return requestAll<Attachment>(`/api/attachments${query}`);
+  },
   uploadAttachment(noteId: string, file: File): Promise<Attachment> {
     const form = new FormData();
     form.append("file", file, file.name);
     return requestForm<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`, form);
+  },
+  moveAttachment(id: string, parentId: string | null): Promise<Attachment> {
+    return request<Attachment>(`/api/attachments/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ parentId }),
+    });
   },
   deleteAttachment(id: string): Promise<void> {
     return request<void>(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -263,13 +281,16 @@ export const api = {
   attachmentDownloadUrl(id: string): string {
     return `/api/attachments/${encodeURIComponent(id)}/download`;
   },
+  attachmentPreviewUrl(id: string): string {
+    return `/api/attachments/${encodeURIComponent(id)}/download?inline=1`;
+  },
   attributes(noteId: string): Promise<Attribute[]> {
     return requestAll<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
   },
   inheritedAttributes(noteId: string): Promise<InheritedAttribute[]> {
     return requestAll<InheritedAttribute>(`/api/notes/${encodeURIComponent(noteId)}/inherited-attributes`);
   },
-  createAttribute(noteId: string, input: Pick<Attribute, "kind" | "name" | "value" | "isInheritable">): Promise<Attribute> {
+  createAttribute(noteId: string, input: Pick<Attribute, "name" | "value" | "isInheritable">): Promise<Attribute> {
     return request<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`, {
       method: "POST",
       body: JSON.stringify(input),
@@ -283,5 +304,8 @@ export const api = {
   },
   search(query: string): Promise<SearchResult[]> {
     return request<SearchResult[]>(`/api/search?q=${encodeURIComponent(query)}`);
+  },
+  suggestNotes(query: string): Promise<NoteSuggestion[]> {
+    return request<NoteSuggestion[]>(`/api/notes/suggest?q=${encodeURIComponent(query)}&limit=10`);
   },
 };

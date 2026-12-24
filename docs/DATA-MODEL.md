@@ -18,7 +18,7 @@ O conjunto de relações deve permanecer acíclico. A API verifica ciclos ao ane
 
 ## attributes
 
-Atributos `label` e `relation`, com nome, valor, ordenação e flag `is_inheritable`.
+Atributos são sempre `label`, com nome, valor, ordenação e flag `is_inheritable`. O campo `kind` permanece na API apenas por compatibilidade e é sempre `label`; requisições sem `kind` assumem `label`. A migration `005_labels_only.sql` converte registros legados.
 
 A herança é calculada na leitura, sem criar cópias na tabela:
 
@@ -35,15 +35,16 @@ O endpoint `GET /api/notes/{id}/inherited-attributes` retorna essa coleção e a
 
 `blobs` armazena uma única entrada por SHA-256 do conteúdo, com tamanho, MIME detectado e data de criação. Os bytes ficam fora do SQLite, em arquivos endereçados pelo hash e distribuídos em diretórios pelo prefixo do hash: `<blob-dir>/<primeiros-dois-caracteres>/<sha256>`.
 
-`note_attachments` representa a referência de um arquivo em uma nota. O nome do arquivo pertence à referência, não ao blob: o mesmo conteúdo pode aparecer com nomes diferentes em notas distintas sem duplicar bytes.
+`note_attachments` representa a referência de um arquivo em uma nota. O nome do arquivo pertence à referência, não ao blob: o mesmo conteúdo pode aparecer com nomes diferentes em notas distintas sem duplicar bytes. `parent_id` indica a localização atual na árvore (uma nota, ou `NULL` para a raiz) e `note_id` guarda a nota proprietária/origem do anexo. Na interface, cada referência aparece como uma nota de arquivo na árvore (com visualização, download e exclusão próprios), e não dentro do corpo da nota, podendo ser arrastada entre notas ou para a raiz. O endpoint de árvore informa `hasAttachments` para permitir expandir notas que só têm anexos.
 
 - O upload é limitado a 16 MiB por arquivo; nome, MIME e tamanho são validados no servidor.
-- O nome recebido é reduzido a um nome de arquivo simples; o download usa `Content-Disposition: attachment` e `X-Content-Type-Options: nosniff`.
+- O nome recebido é reduzido a um nome de arquivo simples; o download usa `Content-Disposition: attachment` e `X-Content-Type-Options: nosniff`. Para PDFs, `?inline=1` usa `Content-Disposition: inline` e permite a visualização em iframe same-origin dentro da interface.
+- Ao mover um anexo para outra nota, `parent_id` e `note_id` passam a apontar para o novo destino; ao movê-lo para a raiz, apenas `parent_id` fica `NULL` e `note_id` mantém a última nota de origem.
 - Ao remover uma referência, o blob só é apagado quando não restar nenhuma outra referência.
-- A exclusão lógica da nota preserva anexos e blobs. A lixeira impede listar/baixar anexos enquanto a nota estiver excluída; restaurá-la reabre o acesso.
+- A exclusão lógica da nota preserva anexos e blobs. A lixeira impede listar/baixar anexos enquanto a nota que é sua localização atual estiver excluída; restaurá-la reabre o acesso. Anexos na raiz continuam acessíveis mesmo que a nota de origem seja excluída.
 - O diretório de blobs é independente do banco e precisa ser copiado junto com o SQLite para um backup completo.
 
-A migration `003_attachment_blobs.sql` só acrescenta as tabelas e índices; não altera notas ou atributos existentes.
+A migration `003_attachment_blobs.sql` só acrescenta as tabelas e índices; não altera notas ou atributos existentes. A migration `004_attachment_parent.sql` adiciona `parent_id`, preenche as referências existentes com sua `note_id` original e cria o índice de posicionamento na árvore.
 
 ## Exportação e backup
 

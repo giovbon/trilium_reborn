@@ -110,7 +110,7 @@ Exemplo de atualização:
 
 ## Links internos
 
-O botão de link busca uma nota de destino. Se houver texto selecionado, ele recebe o link; caso contrário, o título do destino é inserido. Ctrl/Cmd + clique abre o destino. Backlinks são calculados a partir dos documentos salvos pelo endpoint paginado `GET /api/notes/{id}/backlinks`; o painel pode ser atualizado manualmente. Links para notas excluídas podem permanecer no documento.
+Digite `[[` no editor para abrir o seletor de notas; o texto digitado após `[[` filtra pelo título via `GET /api/notes/suggest`. Setas navegam, Enter/Tab confirmam e Esc fecha. O trecho `[[consulta` é substituído pelo título do destino com a marca `internalLink`. O seletor abre logo abaixo do cursor e se ajusta à altura real da lista. Quando há um trecho de texto selecionado, o editor mostra uma barra de formatação inline flutuante; o botão de link aplica a marca a esse texto usando o mesmo seletor. Ctrl/Cmd + clique ou clique simples abre o destino. Backlinks são calculados a partir dos documentos salvos pelo endpoint paginado `GET /api/notes/{id}/backlinks`; o painel pode ser atualizado manualmente. Links para notas excluídas podem permanecer no documento. Ao renomear uma nota, o serviço reescreve o texto dos trechos com marca `internalLink` que apontam para o novo ID e atualiza a projeção `content` das notas afetadas.
 
 ## Entrada e renderização de conteúdo
 

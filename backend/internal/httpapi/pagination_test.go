@@ -74,7 +74,6 @@ func TestCollectionEndpointsPaginateAndReportTotals(t *testing.T) {
 	}
 	assertPage("/api/trash?limit=1&offset=1", "3")
 
-
 }
 
 func TestPaginationRejectsInvalidAndExcessiveLimits(t *testing.T) {

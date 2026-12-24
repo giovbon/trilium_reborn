@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -17,27 +18,23 @@ import (
 )
 
 const (
-	maxAttachmentBytes int64 = 16 << 20
+	maxAttachmentBytes        int64 = 16 << 20
 	maxAttachmentRequestBytes int64 = maxAttachmentBytes + (1 << 20)
-	attachmentMultipartMemory = 1 << 20
+	attachmentMultipartMemory       = 1 << 20
 )
 
 type Attachment struct {
-	ID string `json:"id"`
-	NoteID string `json:"noteId"`
-	SHA256 string `json:"sha256"`
-	FileName string `json:"fileName"`
-	MediaType string `json:"mediaType"`
-	Size int64 `json:"size"`
-	CreatedAt string `json:"createdAt"`
+	ID        string  `json:"id"`
+	NoteID    string  `json:"noteId"`
+	ParentID  *string `json:"parentId"`
+	SHA256    string  `json:"sha256"`
+	FileName  string  `json:"fileName"`
+	MediaType string  `json:"mediaType"`
+	Size      int64   `json:"size"`
+	CreatedAt string  `json:"createdAt"`
 }
 
 func (s *Server) listAttachments(w http.ResponseWriter, r *http.Request) {
-	page, err := parsePagination(r, defaultPageSize)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
-		return
-	}
 	noteID := r.PathValue("id")
 	var exists int
 	if err := s.db.QueryRowContext(r.Context(), `SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0`, noteID).Scan(&exists); err != nil {
@@ -48,19 +45,55 @@ func (s *Server) listAttachments(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.listAttachmentsForParent(w, r, &noteID)
+}
+
+// listAttachmentsByParent lists the attachments placed directly under a note
+// or at the notebook root when parentId is omitted/empty.
+func (s *Server) listAttachmentsByParent(w http.ResponseWriter, r *http.Request) {
+	parentID := strings.TrimSpace(r.URL.Query().Get("parentId"))
+	var parent *string
+	if parentID != "" {
+		var exists int
+		if err := s.db.QueryRowContext(r.Context(), `SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0`, parentID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "note_not_found", "Parent note not found")
+			} else {
+				writeError(w, http.StatusInternalServerError, "database_error", "Could not validate parent note")
+			}
+			return
+		}
+		parent = &parentID
+	}
+	s.listAttachmentsForParent(w, r, parent)
+}
+
+func nullableAttachmentParent(parentID *string) any {
+	if parentID == nil {
+		return nil
+	}
+	return *parentID
+}
+
+func (s *Server) listAttachmentsForParent(w http.ResponseWriter, r *http.Request, parentID *string) {
+	page, err := parsePagination(r, defaultPageSize)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_pagination", err.Error())
+		return
+	}
 	var total int64
-	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM note_attachments WHERE note_id = ?`, noteID).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM note_attachments WHERE parent_id IS ?`, nullableAttachmentParent(parentID)).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not count attachments")
 		return
 	}
 	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT a.id, a.note_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
+		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
 		FROM note_attachments a
 		JOIN blobs b ON b.sha256 = a.blob_sha256
-		WHERE a.note_id = ?
+		WHERE a.parent_id IS ?
 		ORDER BY a.created_at, a.id
 		LIMIT ? OFFSET ?
-	`, noteID, page.Limit, page.Offset)
+	`, nullableAttachmentParent(parentID), page.Limit, page.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not load attachments")
 		return
@@ -69,9 +102,14 @@ func (s *Server) listAttachments(w http.ResponseWriter, r *http.Request) {
 	items := make([]Attachment, 0)
 	for rows.Next() {
 		var item Attachment
-		if err := rows.Scan(&item.ID, &item.NoteID, &item.SHA256, &item.FileName, &item.MediaType, &item.Size, &item.CreatedAt); err != nil {
+		var parent sql.NullString
+		if err := rows.Scan(&item.ID, &item.NoteID, &parent, &item.SHA256, &item.FileName, &item.MediaType, &item.Size, &item.CreatedAt); err != nil {
 			writeError(w, http.StatusInternalServerError, "database_error", "Could not read attachments")
 			return
+		}
+		if parent.Valid {
+			value := parent.String
+			item.ParentID = &value
 		}
 		items = append(items, item)
 	}
@@ -223,8 +261,8 @@ func (s *Server) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO note_attachments(id, note_id, blob_sha256, file_name, created_at) VALUES(?, ?, ?, ?, ?)
-	`, id, noteID, hashHex, fileName, now); err != nil {
+		INSERT INTO note_attachments(id, note_id, parent_id, blob_sha256, file_name, created_at) VALUES(?, ?, ?, ?, ?, ?)
+	`, id, noteID, noteID, hashHex, fileName, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not attach file to note")
 		return
 	}
@@ -233,22 +271,117 @@ func (s *Server) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	committed = true
+	parentID := noteID
 	writeJSON(w, http.StatusCreated, Attachment{
-		ID: id, NoteID: noteID, SHA256: hashHex, FileName: fileName,
+		ID: id, NoteID: noteID, ParentID: &parentID, SHA256: hashHex, FileName: fileName,
 		MediaType: mediaType, Size: size, CreatedAt: now,
 	})
 }
 
-func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
+type moveAttachmentRequest struct {
+	ParentID json.RawMessage `json:"parentId"`
+}
+
+// moveAttachment repositions an attachment in the tree. A note target also
+// transfers ownership (note_id); null places it at the notebook root while
+// keeping its last owning note as origin metadata.
+func (s *Server) moveAttachment(w http.ResponseWriter, r *http.Request) {
+	var req moveAttachmentRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.ParentID) == 0 {
+		writeError(w, http.StatusBadRequest, "missing_parent", "parentId is required; use null for the root")
+		return
+	}
+	var newParentID *string
+	if strings.TrimSpace(string(req.ParentID)) != "null" {
+		var value string
+		if err := json.Unmarshal(req.ParentID, &value); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_parent", "parentId must be a string or null")
+			return
+		}
+		if value != "" {
+			newParentID = &value
+		}
+	}
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not start transaction")
+		return
+	}
+	defer tx.Rollback()
+
+	attachmentID := r.PathValue("id")
+	var ownerNoteID string
+	if err := tx.QueryRowContext(r.Context(), `SELECT note_id FROM note_attachments WHERE id = ?`, attachmentID).Scan(&ownerNoteID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "attachment_not_found", "Attachment not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not load attachment")
+		}
+		return
+	}
+
+	if newParentID != nil {
+		var active int
+		if err := tx.QueryRowContext(r.Context(), `SELECT 1 FROM notes WHERE id = ? AND is_deleted = 0`, *newParentID).Scan(&active); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "parent_not_found", "Parent note not found")
+			} else {
+				writeError(w, http.StatusInternalServerError, "database_error", "Could not validate parent note")
+			}
+			return
+		}
+		if _, err := tx.ExecContext(r.Context(), `UPDATE note_attachments SET parent_id = ?, note_id = ? WHERE id = ?`, *newParentID, *newParentID, attachmentID); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not move attachment")
+			return
+		}
+	} else {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE note_attachments SET parent_id = NULL WHERE id = ?`, attachmentID); err != nil {
+			writeError(w, http.StatusInternalServerError, "database_error", "Could not move attachment")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not save attachment position")
+		return
+	}
+
 	var item Attachment
-	err := s.db.QueryRowContext(r.Context(), `
-		SELECT a.id, a.note_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
+	var parent sql.NullString
+	err = s.db.QueryRowContext(r.Context(), `
+		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
 		FROM note_attachments a
 		JOIN blobs b ON b.sha256 = a.blob_sha256
-		JOIN notes n ON n.id = a.note_id AND n.is_deleted = 0
 		WHERE a.id = ?
+	`, attachmentID).Scan(
+		&item.ID, &item.NoteID, &parent, &item.SHA256, &item.FileName,
+		&item.MediaType, &item.Size, &item.CreatedAt,
+	)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database_error", "Could not reload moved attachment")
+		return
+	}
+	if parent.Valid {
+		value := parent.String
+		item.ParentID = &value
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
+	var item Attachment
+	var parent sql.NullString
+	err := s.db.QueryRowContext(r.Context(), `
+		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
+		FROM note_attachments a
+		JOIN blobs b ON b.sha256 = a.blob_sha256
+		LEFT JOIN notes p ON p.id = a.parent_id
+		WHERE a.id = ? AND (a.parent_id IS NULL OR (p.id IS NOT NULL AND p.is_deleted = 0))
 	`, r.PathValue("id")).Scan(
-		&item.ID, &item.NoteID, &item.SHA256, &item.FileName,
+		&item.ID, &item.NoteID, &parent, &item.SHA256, &item.FileName,
 		&item.MediaType, &item.Size, &item.CreatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -258,6 +391,10 @@ func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not load attachment")
 		return
+	}
+	if parent.Valid {
+		value := parent.String
+		item.ParentID = &value
 	}
 	filePath := blobStoragePath(s.blobDir, item.SHA256)
 	if filePath == "" {
@@ -274,9 +411,21 @@ func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": item.FileName})
-	if disposition == "" {
-		disposition = "attachment"
+	var disposition string
+	inline := r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("inline") == "true"
+	if inline && item.MediaType == "application/pdf" {
+		disposition = mime.FormatMediaType("inline", map[string]string{"filename": item.FileName})
+		if disposition == "" {
+			disposition = "inline"
+		}
+		// The global middleware blocks framing; PDF previews are same-origin
+		// and need to be embeddable in the attachment viewer.
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	} else {
+		disposition = mime.FormatMediaType("attachment", map[string]string{"filename": item.FileName})
+		if disposition == "" {
+			disposition = "attachment"
+		}
 	}
 	w.Header().Set("Content-Disposition", disposition)
 	w.Header().Set("Content-Type", item.MediaType)

@@ -69,11 +69,12 @@ type portableBranch struct {
 }
 
 type portableAttachment struct {
-	ID         string `json:"id"`
-	NoteID     string `json:"noteId"`
-	BlobSHA256 string `json:"blobSha256"`
-	FileName   string `json:"fileName"`
-	CreatedAt  string `json:"createdAt"`
+	ID         string  `json:"id"`
+	NoteID     string  `json:"noteId"`
+	ParentID   *string `json:"parentId"`
+	BlobSHA256 string  `json:"blobSha256"`
+	FileName   string  `json:"fileName"`
+	CreatedAt  string  `json:"createdAt"`
 }
 
 type portableExport struct {
@@ -318,14 +319,14 @@ func (s *Server) loadPortableExport(ctx context.Context, exportedAt string) (por
 	defer tx.Rollback()
 
 	result := portableExport{
-		Format: "notes-core-export",
-		Version: 1,
-		ExportedAt: exportedAt,
-		Notes: make([]portableNote, 0),
-		Branches: make([]portableBranch, 0),
-		Attributes: make([]Attribute, 0),
+		Format:      "notes-core-export",
+		Version:     1,
+		ExportedAt:  exportedAt,
+		Notes:       make([]portableNote, 0),
+		Branches:    make([]portableBranch, 0),
+		Attributes:  make([]Attribute, 0),
 		Attachments: make([]portableAttachment, 0),
-		Blobs: make([]archiveBlob, 0),
+		Blobs:       make([]archiveBlob, 0),
 	}
 
 	noteRows, err := tx.QueryContext(ctx, `
@@ -420,7 +421,7 @@ func (s *Server) loadPortableExport(ctx context.Context, exportedAt string) (por
 	}
 
 	attachmentRows, err := tx.QueryContext(ctx, `
-		SELECT id, note_id, blob_sha256, file_name, created_at
+		SELECT id, note_id, parent_id, blob_sha256, file_name, created_at
 		FROM note_attachments
 		ORDER BY note_id, created_at, id
 	`)
@@ -429,9 +430,14 @@ func (s *Server) loadPortableExport(ctx context.Context, exportedAt string) (por
 	}
 	for attachmentRows.Next() {
 		var item portableAttachment
-		if err := attachmentRows.Scan(&item.ID, &item.NoteID, &item.BlobSHA256, &item.FileName, &item.CreatedAt); err != nil {
+		var parentID sql.NullString
+		if err := attachmentRows.Scan(&item.ID, &item.NoteID, &parentID, &item.BlobSHA256, &item.FileName, &item.CreatedAt); err != nil {
 			attachmentRows.Close()
 			return portableExport{}, err
+		}
+		if parentID.Valid {
+			value := parentID.String
+			item.ParentID = &value
 		}
 		result.Attachments = append(result.Attachments, item)
 	}
