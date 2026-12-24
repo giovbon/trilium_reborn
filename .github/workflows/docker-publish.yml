@@ -31,23 +31,22 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
-              echo "::error::Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets."
-              exit 1
-            fi
+          if [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_EVENT_NAME" != "pull_request" &&
+                -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
             {
               echo "tags<<EOF"
               echo "${DOCKERHUB_USERNAME}/notes-core:latest"
               echo "${DOCKERHUB_USERNAME}/notes-core:sha-${GITHUB_SHA}"
               echo "EOF"
             } >> "$GITHUB_OUTPUT"
+            echo "push=true" >> "$GITHUB_OUTPUT"
           else
             echo "tags=notes-core:ci" >> "$GITHUB_OUTPUT"
+            echo "push=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Log in to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.tags.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -58,9 +57,17 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          push: ${{ steps.tags.outputs.push == 'true' }}
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
           sbom: true
+
+      - name: Explain missing Docker Hub credentials
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.tags.outputs.push != 'true'
+        shell: bash
+        run: |
+          echo "::error::Image build succeeded, but publishing was skipped."
+          echo "::error::Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in Settings > Secrets and variables > Actions."
+          exit 1
