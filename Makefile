@@ -1,7 +1,7 @@
 APP=notes-core
 DB?=./data/notes.db
 
-.PHONY: dev build test tidy
+.PHONY: dev build test bench tidy
 
 dev:
 	./run.sh
@@ -17,3 +17,6 @@ build:
 
 test:
 	cd backend && go test ./...
+
+bench:
+	cd backend && go test -run '^$$' -bench '^BenchmarkSQLiteReadPaths$$' -benchmem -benchtime=2s ./internal/database

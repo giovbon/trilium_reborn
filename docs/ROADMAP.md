@@ -17,8 +17,8 @@
 - [x] Reordenação de branches e movimentação entre pais pela API e interface.
 - [x] Desvincular uma localização sem apagar a nota; a última localização é protegida pela API.
 - [x] Lixeira com listagem e restauração de notas excluídas logicamente.
-- [x] Autossalvamento com debounce (800 ms), gravação antes de trocar/excluir nota e controle otimista de concorrência (`updatedAt`).
-- [x] Paginação e limites explícitos nas APIs, com `limit`/`offset` e metadados de página.
+- [x] Autossalvamento com debounce (800 ms), gravação antes de trocar/excluir nota e controle otimista de concorrência (updatedAt).
+- [x] Paginação e limites explícitos nas APIs, com limit/offset e metadados de página.
 - [x] Erros JSON padronizados com ID de requisição, limites de entrada, recuperação de panic e logging HTTP estruturado em JSON.
 
 ## Marco 2 — Conteúdo e edição
@@ -44,10 +44,12 @@ Os recursos abaixo não devem ser implementados neste projeto, salvo se o usuár
 
 ## Marco 4 — Estabilidade e escala
 
-- [ ] Testes de carga e benchmarks reais.
-- [ ] Pool SQLite ajustado após medição.
-- [ ] Virtualização da árvore para bibliotecas grandes.
+- [x] Benchmarks reproduzíveis dos caminhos SQL da árvore e da pesquisa FTS5, incluindo leituras concorrentes com pools de 1, 2, 4 e 8 conexões.
+- [ ] Ajustar o pool SQLite somente após interpretar medições de leitura e validar concorrência de escrita.
+- [ ] Medir e virtualizar a árvore no frontend para bibliotecas grandes, se o custo de DOM justificar.
 - [x] Drag and drop para mover ramificações e controles para reordenar irmãos.
-- [ ] Atalhos de teclado e virtualização da árvore.
+- [ ] Atalhos de teclado.
 - [ ] Autenticação antes de qualquer exposição à rede.
 - [ ] Sincronização somente se houver necessidade real.
+
+O procedimento e as limitações dos benchmarks estão em PERFORMANCE.md.
