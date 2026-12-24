@@ -94,6 +94,14 @@ export default function TreeItem(props: Props) {
         }}
         style={{ "--depth": props.depth }}
         draggable="true"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onOpenMenu({
+            node: props.node, parentId: props.parentId, position: props.position,
+            siblingCount: props.siblingCount, x: event.clientX, y: event.clientY,
+          });
+        }}
         onDragStart={startDrag}
         onDragOver={(event) => {
           event.preventDefault();
@@ -147,6 +155,30 @@ export default function TreeItem(props: Props) {
             <Icon name="link" size={14} />
           </button>
         </Show>
+        <div class="tree-reorder" aria-label="Reordenar nota">
+          <button
+            class="tree-reorder-button" type="button" title="Mover para cima"
+            aria-label={`Mover "${nodeTitle()}" para cima`}
+            disabled={props.position <= 0}
+            draggable="false"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (props.position > 0) void props.onMoveBranch(props.node.branchId, props.parentId, props.position - 1);
+            }}
+          ><Icon name="arrow-up" size={12} /></button>
+          <button
+            class="tree-reorder-button" type="button" title="Mover para baixo"
+            aria-label={`Mover "${nodeTitle()}" para baixo`}
+            disabled={props.position >= props.siblingCount - 1}
+            draggable="false"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (props.position < props.siblingCount - 1) void props.onMoveBranch(props.node.branchId, props.parentId, props.position + 1);
+            }}
+          ><Icon name="arrow-down" size={12} /></button>
+        </div>
         <button
           class="tree-more"
           type="button"

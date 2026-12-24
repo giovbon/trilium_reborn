@@ -1319,3 +1319,11 @@ kbd {
 .child-view-list .child-note { padding:8px 12px; }
 .child-view-grid { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); }
 .child-view-grid .child-note { min-height:110px; }
+
+/* Reorder siblings directly from the tree; keep controls out of the way until hovered. */
+.tree-reorder { display:flex; align-items:center; flex:0 0 auto; opacity:0; pointer-events:none; }
+.tree-row:hover .tree-reorder, .tree-row:focus-within .tree-reorder { opacity:1; pointer-events:auto; }
+.tree-reorder-button { display:grid; place-items:center; width:19px; height:24px; padding:0; border:0; border-radius:4px; color:var(--muted); background:transparent; cursor:pointer; }
+.tree-reorder-button:hover:not(:disabled) { background:var(--panel-3); color:var(--text); }
+.tree-reorder-button:disabled { opacity:.3; cursor:default; }
+@media (hover:none) { .tree-reorder { opacity:1; pointer-events:auto; } }
