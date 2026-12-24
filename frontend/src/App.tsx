@@ -280,18 +280,22 @@ export default function App() {
     const entries = visibleTreeEntries();
     const start = Math.max(0, Math.floor(top / TREE_ROW_HEIGHT) - TREE_OVERSCAN);
     const end = Math.ceil((top + height) / TREE_ROW_HEIGHT) + TREE_OVERSCAN + TREE_PREFETCH_ROWS;
+    const branchPositions = new Map<string, number[]>();
+
+    entries.forEach((entry, index) => {
+      if (entry.kind !== "note") return;
+      const positions = branchPositions.get(entry.node.branchId) ?? [];
+      positions.push(index);
+      branchPositions.set(entry.node.branchId, positions);
+    });
 
     for (const [key, collection] of Object.entries(treeCollections())) {
       if (!collection.loaded || collection.loading || collection.error || collection.items.length >= collection.total) continue;
       const lastBranchId = collection.items[collection.items.length - 1]?.branchId;
       if (!lastBranchId) continue;
 
-      const nearViewport = entries.some((entry, index) =>
-        entry.kind === "note" &&
-        entry.node.branchId === lastBranchId &&
-        index >= start &&
-        index <= end
-      );
+      const positions = branchPositions.get(lastBranchId);
+      const nearViewport = positions?.some((index) => index >= start && index <= end) ?? false;
       if (nearViewport) void loadTreePage(key === ROOT_TREE_KEY ? null : key);
     }
   }
