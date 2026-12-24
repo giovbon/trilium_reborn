@@ -11,6 +11,8 @@ import (
 	"mime"
 	"net/http"
 	pathpkg "path"
+	"path/filepath"
+	"sync"
 	"strings"
 	"time"
 )
@@ -21,10 +23,21 @@ type Server struct {
 	db     *sql.DB
 	static fs.FS
 	mux    *http.ServeMux
+	blobDir string
+	blobMu sync.Mutex
 }
 
 func New(db *sql.DB, static fs.FS) http.Handler {
-	s := &Server{db: db, static: static, mux: http.NewServeMux()}
+	return NewWithBlobDir(db, static, filepath.Join("data", "blobs"))
+}
+
+// NewWithBlobDir configures the filesystem directory used for content-addressed
+// attachment data. Keep this directory together with the SQLite database in backups.
+func NewWithBlobDir(db *sql.DB, static fs.FS, blobDir string) http.Handler {
+	if strings.TrimSpace(blobDir) == "" {
+		blobDir = filepath.Join("data", "blobs")
+	}
+	s := &Server{db: db, static: static, mux: http.NewServeMux(), blobDir: blobDir}
 	s.routes()
 	return observability(securityHeaders(s.mux))
 }
@@ -44,6 +57,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/notes/{id}/backlinks", s.backlinks)
 	s.mux.HandleFunc("GET /api/notes/{id}/attributes", s.listAttributes)
 	s.mux.HandleFunc("GET /api/notes/{id}/inherited-attributes", s.listInheritedAttributes)
+	s.mux.HandleFunc("GET /api/notes/{id}/attachments", s.listAttachments)
+	s.mux.HandleFunc("POST /api/notes/{id}/attachments", s.uploadAttachment)
+	s.mux.HandleFunc("GET /api/attachments/{id}/download", s.downloadAttachment)
+	s.mux.HandleFunc("DELETE /api/attachments/{id}", s.deleteAttachment)
 	s.mux.HandleFunc("POST /api/notes/{id}/attributes", s.createAttribute)
 	s.mux.HandleFunc("DELETE /api/attributes/{id}", s.deleteAttribute)
 	s.mux.HandleFunc("GET /api/search", s.search)

@@ -31,6 +31,20 @@ A herança é calculada na leitura, sem criar cópias na tabela:
 
 O endpoint `GET /api/notes/{id}/inherited-attributes` retorna essa coleção e aceita a mesma paginação das demais listagens.
 
+## blobs e note_attachments
+
+`blobs` armazena uma única entrada por SHA-256 do conteúdo, com tamanho, MIME detectado e data de criação. Os bytes ficam fora do SQLite, em arquivos endereçados pelo hash e distribuídos em diretórios pelo prefixo do hash: `<blob-dir>/<primeiros-dois-caracteres>/<sha256>`.
+
+`note_attachments` representa a referência de um arquivo em uma nota. O nome do arquivo pertence à referência, não ao blob: o mesmo conteúdo pode aparecer com nomes diferentes em notas distintas sem duplicar bytes.
+
+- O upload é limitado a 16 MiB por arquivo; nome, MIME e tamanho são validados no servidor.
+- O nome recebido é reduzido a um nome de arquivo simples; o download usa `Content-Disposition: attachment` e `X-Content-Type-Options: nosniff`.
+- Ao remover uma referência, o blob só é apagado quando não restar nenhuma outra referência.
+- A exclusão lógica da nota preserva anexos e blobs. A lixeira impede listar/baixar anexos enquanto a nota estiver excluída; restaurá-la reabre o acesso.
+- O diretório de blobs é independente do banco e precisa ser copiado junto com o SQLite para um backup completo.
+
+A migration `003_attachment_blobs.sql` só acrescenta as tabelas e índices; não altera notas ou atributos existentes.
+
 ## notes_fts
 
 Índice FTS5 de título e texto de conteúdo. É um dado derivado: triggers atualizam o índice quando uma nota é criada, alterada ou fisicamente removida. Para documentos ricos, `notes.content` contém uma projeção textual derivada de `document_json`, sem marcas ou formatação.

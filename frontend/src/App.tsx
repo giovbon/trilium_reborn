@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
-import { APIError, api, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
+import { APIError, api, type Attachment, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 import RichTextEditor from "./components/RichTextEditor";
 import CodeMirrorEditor from "./components/CodeMirrorEditor";
@@ -30,6 +30,8 @@ export default function App() {
   const [backlinks, setBacklinks] = createSignal<SearchResult[]>([]);
   const [backlinkError, setBacklinkError] = createSignal("");
   const [attributes, setAttributes] = createSignal<Attribute[]>([]);
+  const [attachments, setAttachments] = createSignal<Attachment[]>([]);
+  const [attachmentBusy, setAttachmentBusy] = createSignal(false);
   const [inheritedAttributes, setInheritedAttributes] = createSignal<import("./api").InheritedAttribute[]>([]);
   const [inheritedAttributeError, setInheritedAttributeError] = createSignal("");
   const [attributeKind, setAttributeKind] = createSignal<"label" | "relation">("label");
@@ -247,9 +249,10 @@ export default function App() {
     setMessage("");
     try {
       const result = await api.note(id);
-      const [loadedAttributes, loadedInheritedAttributes] = await Promise.all([
+      const [loadedAttributes, loadedInheritedAttributes, loadedAttachments] = await Promise.all([
         api.attributes(id),
         api.inheritedAttributes(id),
+        api.attachments(id),
       ]);
       if (request !== openRequest) return;
       cancelAutoSaveTimer();
@@ -262,6 +265,7 @@ export default function App() {
       setRichDocument(result.document ?? null);
       setAttributes(loadedAttributes);
       setInheritedAttributes(loadedInheritedAttributes);
+      setAttachments(loadedAttachments);
       setInheritedAttributeError("");
       setBacklinks([]);
       setBacklinkError("");
@@ -324,6 +328,8 @@ export default function App() {
       setContent("");
       setRichDocument(null);
       setAttributes([]);
+      setInheritedAttributes([]);
+      setAttachments([]);
       setConflictRemote(null);
       setSaveState("saved");
       setSidebarView("trash");
@@ -412,6 +418,44 @@ export default function App() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível remover o atributo");
     }
+  }
+
+  async function uploadNoteAttachment(file: File) {
+    const current = note();
+    if (!current || attachmentBusy()) return;
+    setAttachmentBusy(true);
+    try {
+      const created = await api.uploadAttachment(current.id, file);
+      if (selectedId() === current.id) {
+        setAttachments((items) => [...items, created]);
+        setMessage(`Arquivo "${created.fileName}" anexado.`);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível anexar o arquivo");
+    } finally {
+      setAttachmentBusy(false);
+    }
+  }
+
+  async function removeNoteAttachment(item: Attachment) {
+    if (!window.confirm(`Remover o anexo "${item.fileName}" desta nota?`)) return;
+    const current = note();
+    if (!current) return;
+    try {
+      await api.deleteAttachment(item.id);
+      if (selectedId() === current.id) {
+        setAttachments((items) => items.filter((entry) => entry.id !== item.id));
+        setMessage(`Anexo "${item.fileName}" removido.`);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Não foi possível remover o anexo");
+    }
+  }
+
+  function formatAttachmentSize(size: number): string {
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   async function search(event: SubmitEvent) {
@@ -664,6 +708,55 @@ export default function App() {
                           <strong>{attribute.name}</strong>
                           <Show when={attribute.value}><span class="attribute-value">{attribute.value}</span></Show>
                           <span class="attribute-value">de {attribute.sourceNoteTitle}</span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </section>
+              <section class="attachments-panel">
+                <div class="attachments-heading">
+                  <div class="attributes-heading">
+                    <span>ANEXOS</span>
+                    <span class="attribute-count">{attachments().length}</span>
+                  </div>
+                  <label class="attachment-upload" classList={{ disabled: attachmentBusy() }}>
+                    <span>{attachmentBusy() ? "Enviando…" : "＋ Anexar arquivo"}</span>
+                    <input
+                      type="file"
+                      disabled={attachmentBusy()}
+                      onChange={(event) => {
+                        const input = event.currentTarget;
+                        const selected = input.files?.[0];
+                        if (selected) void uploadNoteAttachment(selected);
+                        input.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+                <p class="attachment-hint">Até 16 MiB por arquivo. Conteúdos idênticos compartilham o mesmo blob no disco.</p>
+                <Show when={attachments().length > 0} fallback={<p class="attributes-empty">Nenhum arquivo anexado.</p>}>
+                  <div class="attachment-list">
+                    <For each={attachments()}>
+                      {(item) => (
+                        <div class="attachment-entry">
+                          <a
+                            class="attachment-link"
+                            href={api.attachmentDownloadUrl(item.id)}
+                            download={item.fileName}
+                            title={item.fileName}
+                          >
+                            <span class="attachment-symbol">↧</span>
+                            <span class="attachment-name">{item.fileName}</span>
+                            <span class="attachment-meta">{formatAttachmentSize(item.size)}</span>
+                          </a>
+                          <button
+                            class="attribute-remove"
+                            type="button"
+                            title="Remover anexo"
+                            aria-label={`Remover anexo ${item.fileName}`}
+                            onClick={() => void removeNoteAttachment(item)}
+                          >×</button>
                         </div>
                       )}
                     </For>

@@ -32,7 +32,7 @@
 ## Marco 3 — Recursos de conhecimento
 
 - [x] Herança de atributos calculada pelos ancestrais ativos, deduplicada em DAGs e coberta por testes.
-- [ ] Anexos e blobs com armazenamento por hash.
+- [x] Anexos com blobs SHA-256, deduplicação entre notas e remoção após a última referência.
 - [ ] Exportação e backup.
 
 ## Fora do escopo (decisão explícita)

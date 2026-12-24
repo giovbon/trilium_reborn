@@ -39,6 +39,7 @@ Variáveis opcionais:
 ```bash
 NO_BROWSER=1 ./run.sh                         # não abre o navegador
 NOTES_DB="$HOME/notes.db" ./run.sh           # define outro arquivo SQLite
+# No binário integrado, -blobs define o diretório dos anexos; por padrão fica ao lado do banco.
 ```
 
 Requisitos: Go 1.23+, Node.js 22.12+ e npm. No WSL, prefira manter o projeto no filesystem Linux (por exemplo, `~/projects/notes-core`) em vez de `/mnt/c/...`, pois operações de arquivos tendem a ser mais rápidas.
@@ -65,6 +66,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Desvincular uma localização sem apagar a nota; a API impede remover a última localização e perder o acesso pela árvore.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label` e `relation`; aplicar herança dos ancestrais ativos e exibir os herdados como somente leitura, com indicação da nota de origem.
+- Anexar, listar, baixar e remover arquivos de até 16 MiB; conteúdos idênticos compartilham blobs SHA-256 entre notas.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
 - Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, código em linha/bloco, listas, citações e linha horizontal; autossalvamento e controle de conflito preservados.
@@ -92,6 +94,10 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | DELETE | `/api/branches/{id}` | Remover uma localização; a última é protegida com HTTP 409 |
 | GET | `/api/notes/{id}/attributes` | Listar atributos locais |
 | GET | `/api/notes/{id}/inherited-attributes` | Listar atributos herdados dos ancestrais ativos |
+| GET | `/api/notes/{id}/attachments` | Listar anexos da nota |
+| POST | `/api/notes/{id}/attachments` | Enviar um arquivo multipart no campo `file` (máx. 16 MiB) |
+| GET | `/api/attachments/{id}/download` | Baixar o conteúdo do anexo |
+| DELETE | `/api/attachments/{id}` | Remover a referência e apagar o blob se não houver outras notas usando-o |
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
 | DELETE | `/api/attributes/{id}` | Remover atributo |
 | GET | `/api/search?q=<termo>` | Pesquisa FTS5 |
@@ -106,7 +112,7 @@ As listagens de árvore, lixeira, atributos locais e herdados e pesquisa aceitam
 
 Os padrões são 100 itens por página (50 na pesquisa); o máximo é 500 itens por página e o offset máximo é 1.000.000. Exemplo: `/api/tree?parentId=<id>&limit=100&offset=100`.
 
-Limites de entrada: corpo JSON de até 8 MiB, conteúdo individual de nota de até 4 MiB, consulta de pesquisa de até 256 bytes, título de até 500 bytes, tipo de nota de até 40 bytes, nome de atributo de até 200 bytes e valor de atributo de até 4.000 bytes. JSON malformado, com campos desconhecidos ou com mais de um valor é rejeitado.
+Limites de entrada: corpo JSON de até 8 MiB, conteúdo individual de nota de até 4 MiB, upload individual de até 16 MiB (multipart com limite total de 17 MiB), consulta de pesquisa de até 256 bytes, título de até 500 bytes, tipo de nota de até 40 bytes, nome de atributo de até 200 bytes e valor de atributo de até 4.000 bytes. JSON malformado, com campos desconhecidos ou com mais de um valor é rejeitado.
 
 Erros seguem o envelope `{"error":{"code":"...","message":"...","requestId":"..."}}`. O mesmo identificador é enviado no cabeçalho `X-Request-ID`, facilitando relacionar a resposta com os logs. O backend emite logs estruturados em JSON no stdout, com método, caminho (sem query string), status HTTP, bytes, duração e identificador da requisição.
 
@@ -162,4 +168,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, anexos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há histórico de versões, importador do Trilium, exportação/backup, autenticação, sincronização, criptografia, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +21,11 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
 	dbPath := flag.String("db", defaultDBPath(), "SQLite database file")
+	blobDir := flag.String("blobs", "", "directory for content-addressed attachment files")
 	flag.Parse()
+	if strings.TrimSpace(*blobDir) == "" {
+		*blobDir = filepath.Join(filepath.Dir(*dbPath), "blobs")
+	}
 
 	if err := os.MkdirAll(filepath.Dir(*dbPath), 0o755); err != nil {
 		slog.Error("create database directory", "error", err)
@@ -34,7 +39,11 @@ func main() {
 	}
 	defer db.Close()
 
-	handler := httpapi.New(db, web.FS())
+	if err := os.MkdirAll(*blobDir, 0o700); err != nil {
+		slog.Error("create blob storage directory", "error", err)
+		os.Exit(1)
+	}
+	handler := httpapi.NewWithBlobDir(db, web.FS(), *blobDir)
 	server := &http.Server{
 		Addr:              *addr,
 		Handler:           handler,
@@ -46,7 +55,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		slog.Info("Notes Core listening", "address", "http://"+*addr, "database", *dbPath)
+		slog.Info("Notes Core listening", "address", "http://"+*addr, "database", *dbPath, "blob_directory", *blobDir)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("HTTP server failed", "error", err)
 			stop()

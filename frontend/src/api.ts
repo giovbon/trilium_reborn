@@ -59,6 +59,16 @@ export interface InheritedAttribute extends Attribute {
   sourceNoteTitle: string;
 }
 
+export interface Attachment {
+  id: string;
+  noteId: string;
+  sha256: string;
+  fileName: string;
+  mediaType: string;
+  size: number;
+  createdAt: string;
+}
+
 export interface TrashItem {
   id: string;
   title: string;
@@ -128,6 +138,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) throw await responseError(response);
   if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+async function requestForm<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(path, { method: "POST", body: form });
+  if (!response.ok) throw await responseError(response);
   return (await response.json()) as T;
 }
 
@@ -206,6 +222,20 @@ export const api = {
   },
   deleteBranch(branchId: string): Promise<void> {
     return request<void>(`/api/branches/${encodeURIComponent(branchId)}`, { method: "DELETE" });
+  },
+  attachments(noteId: string): Promise<Attachment[]> {
+    return requestAll<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`);
+  },
+  uploadAttachment(noteId: string, file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return requestForm<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`, form);
+  },
+  deleteAttachment(id: string): Promise<void> {
+    return request<void>(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  attachmentDownloadUrl(id: string): string {
+    return `/api/attachments/${encodeURIComponent(id)}/download`;
   },
   attributes(noteId: string): Promise<Attribute[]> {
     return requestAll<Attribute>(`/api/notes/${encodeURIComponent(noteId)}/attributes`);
