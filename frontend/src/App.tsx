@@ -857,7 +857,7 @@ export default function App() {
                       style={{ "--depth": entry.depth }}
                       onClick={entry.retryParentId !== undefined ? () => retryTreeCollection(entry.retryParentId ?? null) : undefined}
                       role={entry.retryParentId !== undefined ? "button" : undefined}
-                      tabIndex={entry.retryParentId !== undefined ? 0 : undefined}
+                      tabindex={entry.retryParentId !== undefined ? 0 : undefined}
                       onKeyDown={entry.retryParentId !== undefined ? (event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
