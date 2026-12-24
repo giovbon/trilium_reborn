@@ -62,7 +62,9 @@ Configure uma senha exclusiva com pelo menos 12 bytes (máximo de 1.024 bytes):
 
 ```bash
 export NOTES_AUTH_PASSWORD='use-uma-senha-longa-e-exclusiva'
-go build -o dist/notes-core ./backend/cmd/server
+cd frontend && npm ci && npm run build
+cd ../backend && go build -o ../dist/notes-core ./cmd/server
+cd ..
 ./dist/notes-core -addr 127.0.0.1:8080 -db ./data/notes.db
 ```
 

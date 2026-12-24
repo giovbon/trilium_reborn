@@ -58,11 +58,11 @@ func newServerHandler(db *sql.DB, static fs.FS, blobDir string, auth *authManage
 	}
 	s := &Server{db: db, static: static, mux: http.NewServeMux(), blobDir: blobDir, auth: auth}
 	s.routes()
-	var handler http.Handler = securityHeaders(s.mux)
+	var handler http.Handler = s.mux
 	if auth != nil {
 		handler = auth.middleware(handler)
 	}
-	return observability(handler)
+	return observability(securityHeaders(handler))
 }
 
 func (s *Server) routes() {
