@@ -48,7 +48,7 @@ Para gerar a versão integrada de produção, compile o frontend e depois o back
 
 ```bash
 cd frontend && npm install && npm run build
-cd ../backend && go build -o ../dist/notes-core ./cmd/server
+cd ../backend && mkdir -p ../dist && go build -o ../dist/notes-core ./cmd/server
 ../dist/notes-core -db ../data/notes.db
 ```
 
