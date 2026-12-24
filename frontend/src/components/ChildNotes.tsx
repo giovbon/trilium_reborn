@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, For, Show } from "solid-js";
+import { createSignal, onSettled, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem } from "../api";
 
 export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
@@ -10,7 +10,6 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal("");
   let alive = true;
-  onCleanup(() => { alive = false; });
   async function load() {
     setLoading(true); setError("");
     try {
@@ -20,7 +19,11 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
     } catch (e) { if (alive) setError(e instanceof Error ? e.message : "Falha ao carregar notas"); }
     finally { if (alive) setLoading(false); }
   }
-  void load();
+  // Solid 2 component bodies are pure: start loading after the render settles.
+  onSettled(() => {
+    void load();
+    return () => { alive = false; };
+  });
   async function changeView(next: NoteView) {
     if (saving() || next === view()) return;
     setSaving(true); setError("");
