@@ -4,6 +4,7 @@ import TreeItem, { ATTACHMENT_DRAG_MIME, type TreeMenuAnchor } from "./component
 import RichTextEditor from "./components/RichTextEditor";
 import CodeMirrorEditor from "./components/CodeMirrorEditor";
 import { Icon } from "./components/Icons";
+import ChildNotes from "./components/ChildNotes";
 
 const ROOT_TREE_KEY = "__root__";
 const TREE_PAGE_SIZE = 200;
@@ -1334,6 +1335,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                     />
                   </Show>
                 </article>
+                <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>
               </Show>
             }>
               {(attachment) => (

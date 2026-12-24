@@ -1303,3 +1303,19 @@ kbd {
   .auth-card { padding: 26px 22px; }
   .session-logout span { display: none; }
 }
+
+/* Per-note child views */
+.child-notes { margin: 0 24px 32px; }
+.child-notes-header { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:12px 0; }
+.child-notes-header small { opacity:.65; }
+.child-view-switch { display:flex; gap:4px; }
+.child-notes-items { display:grid; gap:12px; }
+.child-note { text-align:left; color:inherit; font:inherit; background:rgba(128,128,128,.13); border:1px solid rgba(128,128,128,.25); border-radius:8px; padding:14px; cursor:pointer; display:flex; flex-direction:column; gap:8px; min-width:0; }
+.child-note:hover { background:rgba(128,128,128,.23); }
+.child-note-preview { white-space:pre-wrap; overflow:hidden; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; opacity:.8; overflow-wrap:anywhere; }
+.child-view-cards { grid-template-columns:1fr; }
+.child-view-cards .child-note { min-height:120px; }
+.child-view-list { grid-template-columns:1fr; gap:4px; }
+.child-view-list .child-note { padding:8px 12px; }
+.child-view-grid { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); }
+.child-view-grid .child-note { min-height:110px; }

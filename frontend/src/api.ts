@@ -6,6 +6,7 @@ export interface TreeItem {
   updatedAt: string;
   hasChildren: boolean;
   hasAttachments: boolean;
+  preview?: string;
 }
 
 export interface NoteSuggestion {
@@ -13,6 +14,8 @@ export interface NoteSuggestion {
   title: string;
   type: string;
 }
+
+export type NoteView = "cards" | "list" | "grid";
 
 export interface TreePage {
   items: TreeItem[];
@@ -212,11 +215,12 @@ export const api = {
   logout(): Promise<void> {
     return request<void>("/api/auth/logout", { method: "POST" });
   },
-  async treePage(parentId?: string, limit = 200, offset = 0): Promise<TreePage> {
+  async treePage(parentId?: string, limit = 200, offset = 0, preview = false): Promise<TreePage> {
     const params = new URLSearchParams();
     if (parentId) params.set("parentId", parentId);
     params.set("limit", String(limit));
     params.set("offset", String(offset));
+    if (preview) params.set("preview", "1");
 
     const response = await fetch(`/api/tree?${params.toString()}`, {
       headers: { "Content-Type": "application/json" },
@@ -239,6 +243,12 @@ export const api = {
     if (parentId) params.set("parentId", parentId);
     const query = params.toString();
     return requestAll<TreeItem>(`/api/tree${query ? `?${query}` : ""}`);
+  },
+  noteView(id: string): Promise<{ view: NoteView }> {
+    return request(`/api/notes/${encodeURIComponent(id)}/view`);
+  },
+  setNoteView(id: string, view: NoteView): Promise<{ view: NoteView }> {
+    return request(`/api/notes/${encodeURIComponent(id)}/view`, { method: "PUT", body: JSON.stringify({ view }) });
   },
   note(id: string): Promise<Note> {
     return request<Note>(`/api/notes/${encodeURIComponent(id)}`);
