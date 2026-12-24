@@ -5,6 +5,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT/backend"
 FRONTEND_DIR="$ROOT/frontend"
 RUN_DIR="$ROOT/.run"
+AUTH_ENV_FILE="$RUN_DIR/auth.env"
 DATA_DIR="$ROOT/data"
 DB_PATH="${NOTES_DB:-$DATA_DIR/notes.db}"
 BACKEND_ADDR="127.0.0.1:8080"
@@ -64,6 +65,8 @@ require_command readlink
 require_command tr
 require_command cut
 require_command grep
+require_command od
+require_command wc
 
 GO_VERSION="$(go env GOVERSION | sed 's/^go//')"
 NODE_VERSION="$(node --version | sed 's/^v//')"
@@ -205,6 +208,324 @@ cleanup_port() {
 }
 
 mkdir -p "$RUN_DIR" "$DATA_DIR" "$(dirname -- "$DB_PATH")"
+
+# Persist a private local password for the dev server and Docker Compose.
+# .run/ is ignored by Git and excluded from Docker build contexts.
+configure_local_auth() {
+  local stored_key="" stored_password="" password_bytes=""
+
+  if [[ -z "${NOTES_AUTH_PASSWORD:-}" && -s "$AUTH_ENV_FILE" ]]; then
+    chmod 600 "$AUTH_ENV_FILE"
+    IFS='=' read -r stored_key stored_password < "$AUTH_ENV_FILE" || true
+    [[ "$stored_key" == "NOTES_AUTH_PASSWORD" ]] || fail "Arquivo $AUTH_ENV_FILE inválido. Esperado: NOTES_AUTH_PASSWORD=<senha>."
+    NOTES_AUTH_PASSWORD="$stored_password"
+  fi
+
+  if [[ -z "${NOTES_AUTH_PASSWORD:-}" ]]; then
+    NOTES_AUTH_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    [[ "$NOTES_AUTH_PASSWORD" =~ ^[a-f0-9]{64}$ ]] || fail "Não foi possível gerar a senha local."
+    log "Senha inicial gerada e salva em $AUTH_ENV_FILE."
+  fi
+
+  [[ "$NOTES_AUTH_PASSWORD" != *
+cleanup_port 8080 "backend"
+cleanup_port 5173 "Vite"
+
+# O Vite 8.4 mantém locks em cacheDir/lock. Um SIGKILL anterior pode deixar
+# um JSON antigo; removemos somente locks cujo PID não existe ou é zumbi.
+cleanup_stale_vite_locks() {
+  local lock_dir="$FRONTEND_DIR/node_modules/.vite/lock"
+  [[ -d "$lock_dir" ]] || return 0
+
+  node - "$lock_dir" <<'NODE'
+const fs = require("node:fs");
+const path = require("node:path");
+
+const lockDir = process.argv[2];
+for (const name of fs.readdirSync(lockDir)) {
+  if (!name.endsWith(".json")) continue;
+
+  const lockPath = path.join(lockDir, name);
+  let record;
+  try {
+    record = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+  } catch {
+    // Ignore malformed or concurrently-written files.
+    continue;
+  }
+
+  const pid = Number(record.pid);
+  if (!Number.isInteger(pid) || pid <= 0) continue;
+
+  let stale = false;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const state = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
+    stale = state === "Z" || state === "X";
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") {
+      stale = true;
+    }
+  }
+
+  if (stale) {
+    try {
+      fs.unlinkSync(lockPath);
+      console.log(`[notes-core] Lock Vite obsoleto removido (PID ${pid}).`);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+}
+NODE
+}
+
+cleanup_stale_vite_locks
+
+log "Conferindo dependências Go..."
+(
+  cd "$BACKEND_DIR"
+  # tidy também cria/atualiza go.sum, evitando o erro 'missing go.sum entry'.
+  go mod tidy
+)
+
+log "Conferindo dependências JavaScript..."
+if [[ ! -d "$FRONTEND_DIR/node_modules" || ! -f "$FRONTEND_DIR/node_modules/.package-lock.json" || ! -f "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package.json" -nt "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package-lock.json" -nt "$FRONTEND_DIR/node_modules/.package-lock.json" ]]; then
+  (
+    cd "$FRONTEND_DIR"
+    npm install --no-audit --no-fund
+  )
+else
+  log "node_modules já está instalado; pulando npm install."
+fi
+
+log "Compilando o servidor Go..."
+(
+  cd "$BACKEND_DIR"
+  go build -o "$RUN_DIR/notes-core" ./cmd/server
+)
+
+log "Iniciando backend em http://$BACKEND_ADDR ..."
+"$RUN_DIR/notes-core" -addr "$BACKEND_ADDR" -db "$DB_PATH" >"$RUN_DIR/backend.log" 2>&1 &
+BACKEND_PID=$!
+
+health_url="$BACKEND_URL/api/health"
+backend_ready=0
+for _ in $(seq 1 40); do
+  if curl --silent --show-error --fail "$health_url" >/dev/null 2>&1; then
+    backend_ready=1
+    break
+  fi
+  if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+    warn "O backend encerrou durante a inicialização. Log: $RUN_DIR/backend.log"
+    cat "$RUN_DIR/backend.log" >&2 || true
+    exit 1
+  fi
+  sleep 0.25
+done
+if [[ "$backend_ready" -ne 1 ]]; then
+  warn "O backend não respondeu ao health check. Log: $RUN_DIR/backend.log"
+  cat "$RUN_DIR/backend.log" >&2 || true
+  exit 1
+fi
+
+log "Backend pronto. Iniciando Vite..."
+(
+  cd "$FRONTEND_DIR"
+  # Executa o binário diretamente para que FRONTEND_PID seja o próprio Vite,
+  # e não um processo npm intermediário que pode mascarar uma falha.
+  # Mantém a detecção nativa de instâncias duplicadas do Vite.
+  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort
+) &
+FRONTEND_PID=$!
+
+frontend_ready=0
+for _ in $(seq 1 60); do
+  if curl --silent --show-error --fail "$FRONTEND_URL" >/dev/null 2>&1; then
+    frontend_ready=1
+    break
+  fi
+  if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+    warn "O Vite encerrou durante a inicialização."
+    exit 1
+  fi
+  sleep 0.25
+done
+if [[ "$frontend_ready" -ne 1 ]]; then
+  warn "O frontend não respondeu em $FRONTEND_URL. Verifique se a porta 5173 está livre."
+  exit 1
+fi
+
+log "Projeto iniciado."
+log "Senha salva em .run/auth.env (permissão 600). Consulte com: cat .run/auth.env"
+printf '\n  Frontend: %s\n  API:      %s\n  Banco:    %s\n\n' "$FRONTEND_URL" "$BACKEND_URL" "$DB_PATH"
+log "Pressione Ctrl+C para encerrar frontend e backend."
+
+if [[ "${NO_BROWSER:-0}" != "1" ]]; then
+  if command -v wslview >/dev/null 2>&1; then
+    wslview "$FRONTEND_URL" >/dev/null 2>&1 || true
+  elif grep -qi microsoft /proc/version 2>/dev/null && command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe /c start "" "$FRONTEND_URL" >/dev/null 2>&1 || true
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$FRONTEND_URL" >/dev/null 2>&1 &
+  fi
+fi
+
+wait "$FRONTEND_PID"
+\n'* && "$NOTES_AUTH_PASSWORD" != *
+cleanup_port 8080 "backend"
+cleanup_port 5173 "Vite"
+
+# O Vite 8.4 mantém locks em cacheDir/lock. Um SIGKILL anterior pode deixar
+# um JSON antigo; removemos somente locks cujo PID não existe ou é zumbi.
+cleanup_stale_vite_locks() {
+  local lock_dir="$FRONTEND_DIR/node_modules/.vite/lock"
+  [[ -d "$lock_dir" ]] || return 0
+
+  node - "$lock_dir" <<'NODE'
+const fs = require("node:fs");
+const path = require("node:path");
+
+const lockDir = process.argv[2];
+for (const name of fs.readdirSync(lockDir)) {
+  if (!name.endsWith(".json")) continue;
+
+  const lockPath = path.join(lockDir, name);
+  let record;
+  try {
+    record = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+  } catch {
+    // Ignore malformed or concurrently-written files.
+    continue;
+  }
+
+  const pid = Number(record.pid);
+  if (!Number.isInteger(pid) || pid <= 0) continue;
+
+  let stale = false;
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const state = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
+    stale = state === "Z" || state === "X";
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ESRCH") {
+      stale = true;
+    }
+  }
+
+  if (stale) {
+    try {
+      fs.unlinkSync(lockPath);
+      console.log(`[notes-core] Lock Vite obsoleto removido (PID ${pid}).`);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+}
+NODE
+}
+
+cleanup_stale_vite_locks
+
+log "Conferindo dependências Go..."
+(
+  cd "$BACKEND_DIR"
+  # tidy também cria/atualiza go.sum, evitando o erro 'missing go.sum entry'.
+  go mod tidy
+)
+
+log "Conferindo dependências JavaScript..."
+if [[ ! -d "$FRONTEND_DIR/node_modules" || ! -f "$FRONTEND_DIR/node_modules/.package-lock.json" || ! -f "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package.json" -nt "$FRONTEND_DIR/package-lock.json" || "$FRONTEND_DIR/package-lock.json" -nt "$FRONTEND_DIR/node_modules/.package-lock.json" ]]; then
+  (
+    cd "$FRONTEND_DIR"
+    npm install --no-audit --no-fund
+  )
+else
+  log "node_modules já está instalado; pulando npm install."
+fi
+
+log "Compilando o servidor Go..."
+(
+  cd "$BACKEND_DIR"
+  go build -o "$RUN_DIR/notes-core" ./cmd/server
+)
+
+log "Iniciando backend em http://$BACKEND_ADDR ..."
+"$RUN_DIR/notes-core" -addr "$BACKEND_ADDR" -db "$DB_PATH" >"$RUN_DIR/backend.log" 2>&1 &
+BACKEND_PID=$!
+
+health_url="$BACKEND_URL/api/health"
+backend_ready=0
+for _ in $(seq 1 40); do
+  if curl --silent --show-error --fail "$health_url" >/dev/null 2>&1; then
+    backend_ready=1
+    break
+  fi
+  if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+    warn "O backend encerrou durante a inicialização. Log: $RUN_DIR/backend.log"
+    cat "$RUN_DIR/backend.log" >&2 || true
+    exit 1
+  fi
+  sleep 0.25
+done
+if [[ "$backend_ready" -ne 1 ]]; then
+  warn "O backend não respondeu ao health check. Log: $RUN_DIR/backend.log"
+  cat "$RUN_DIR/backend.log" >&2 || true
+  exit 1
+fi
+
+log "Backend pronto. Iniciando Vite..."
+(
+  cd "$FRONTEND_DIR"
+  # Executa o binário diretamente para que FRONTEND_PID seja o próprio Vite,
+  # e não um processo npm intermediário que pode mascarar uma falha.
+  # Mantém a detecção nativa de instâncias duplicadas do Vite.
+  exec ./node_modules/.bin/vite --host 127.0.0.1 --strictPort
+) &
+FRONTEND_PID=$!
+
+frontend_ready=0
+for _ in $(seq 1 60); do
+  if curl --silent --show-error --fail "$FRONTEND_URL" >/dev/null 2>&1; then
+    frontend_ready=1
+    break
+  fi
+  if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+    warn "O Vite encerrou durante a inicialização."
+    exit 1
+  fi
+  sleep 0.25
+done
+if [[ "$frontend_ready" -ne 1 ]]; then
+  warn "O frontend não respondeu em $FRONTEND_URL. Verifique se a porta 5173 está livre."
+  exit 1
+fi
+
+log "Projeto iniciado."
+printf '\n  Frontend: %s\n  API:      %s\n  Banco:    %s\n\n' "$FRONTEND_URL" "$BACKEND_URL" "$DB_PATH"
+log "Pressione Ctrl+C para encerrar frontend e backend."
+
+if [[ "${NO_BROWSER:-0}" != "1" ]]; then
+  if command -v wslview >/dev/null 2>&1; then
+    wslview "$FRONTEND_URL" >/dev/null 2>&1 || true
+  elif grep -qi microsoft /proc/version 2>/dev/null && command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe /c start "" "$FRONTEND_URL" >/dev/null 2>&1 || true
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$FRONTEND_URL" >/dev/null 2>&1 &
+  fi
+fi
+
+wait "$FRONTEND_PID"
+\r'* ]] || fail "NOTES_AUTH_PASSWORD não pode conter quebras de linha."
+  password_bytes="$(LC_ALL=C printf '%s' "$NOTES_AUTH_PASSWORD" | wc -c | tr -d ' ')"
+  (( password_bytes >= 12 && password_bytes <= 1024 )) || fail "NOTES_AUTH_PASSWORD deve conter de 12 a 1.024 bytes."
+
+  (umask 077; printf 'NOTES_AUTH_PASSWORD=%s\n' "$NOTES_AUTH_PASSWORD" > "$AUTH_ENV_FILE")
+  chmod 600 "$AUTH_ENV_FILE"
+  export NOTES_AUTH_PASSWORD
+}
+
+configure_local_auth
 
 cleanup_port 8080 "backend"
 cleanup_port 5173 "Vite"

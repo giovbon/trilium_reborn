@@ -1,0 +1,10 @@
+.git
+.github
+.run
+data
+dist
+frontend/node_modules
+frontend/.vite
+frontend/dist
+*.log
+.DS_Store

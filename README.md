@@ -26,7 +26,7 @@ chmod +x run.sh   # somente na primeira execução, se necessário
 ./run.sh
 ```
 
-O script automatiza a preparação e a inicialização: verifica Go e Node.js, executa `go mod tidy` (incluindo a criação de `go.sum`), instala as dependências npm quando necessário, compila o backend, inicia o servidor Go e o Vite, aguarda os health checks e tenta abrir o navegador. Pressione `Ctrl+C` para encerrar os dois processos.
+O script automatiza a preparação e a inicialização: verifica Go e Node.js, cria uma senha aleatória em `.run/auth.env` (permissão `600`, ignorado pelo Git), executa `go mod tidy`, instala as dependências npm quando necessário, compila o backend com autenticação, inicia o servidor Go e o Vite, aguarda os health checks e tenta abrir o navegador. A senha fica disponível em `.run/auth.env`; consulte com `cat .run/auth.env`. Pressione `Ctrl+C` para encerrar os dois processos.
 
 Endereços padrão:
 
@@ -54,6 +54,39 @@ cd ../backend && mkdir -p ../dist && go build -o ../dist/notes-core ./cmd/server
 
 A aplicação integrada fica em `http://127.0.0.1:8080`.
 
+## Docker
+
+O projeto pode ser executado como imagem Docker. O build é multi-stage: compila o frontend, incorpora os assets no binário Go e produz uma imagem de runtime sem Node.js nem ferramentas de compilação. São publicadas imagens para `linux/amd64` e `linux/arm64`.
+
+### Build local
+
+Na primeira execução, `./run.sh` gera uma senha aleatória de 256 bits e a guarda em `.run/auth.env`, com permissão `600`. O diretório inteiro `.run/` é ignorado pelo Git e pelo Docker. A senha é reutilizada nas próximas inicializações; consulte-a com `cat .run/auth.env`. Uma variável `NOTES_AUTH_PASSWORD` definida no ambiente tem precedência e também é persistida nesse arquivo local.
+
+Para usar o container, primeiro encerre a execução nativa do `./run.sh` (Ctrl+C), que também utiliza a porta 8080. Em seguida:
+
+```bash
+docker compose up --build -d
+docker compose logs -f notes-core
+```
+
+A aplicação ficará em `http://127.0.0.1:8080`. O Compose publica a porta somente no loopback do host e monta o volume nomeado `notes-core-data` em `/data`; banco SQLite e blobs de anexos permanecem após recriar ou atualizar o container. Para parar: `docker compose down`. **Não use `docker compose down -v`** a menos que queira apagar também os dados persistentes.
+
+O container executa como usuário não-root e falha ao iniciar sem `NOTES_AUTH_PASSWORD`. Para acesso externo, mantenha a porta interna restrita e use proxy reverso/túnel com HTTPS, conforme a seção de autenticação.
+
+### Publicação automática no Docker Hub
+
+O workflow `.github/workflows/docker-publish.yml` constrói a imagem em pull requests (sem publicar) e publica em todo push para `main`. No repositório GitHub, configure em **Settings → Secrets and variables → Actions**:
+
+- `DOCKERHUB_USERNAME`: seu usuário do Docker Hub.
+- `DOCKERHUB_TOKEN`: access token do Docker Hub com permissão de escrita.
+
+Crie no Docker Hub o repositório `notes-core` na sua conta e crie um access token para o GitHub Actions. O workflow publica as tags:
+
+- `SEU_USUARIO/notes-core:latest`
+- `SEU_USUARIO/notes-core:sha-COMMIT`
+
+Para baixar em outro host, use `docker pull SEU_USUARIO/notes-core:latest`. O nome de usuário é configurado pelos secrets; não precisa ser inserido no código.
+
 ## Autenticação e acesso pela web
 
 O servidor continua escutando em `127.0.0.1:8080` por padrão e, nesse modo local, a autenticação é opcional. Para qualquer endereço não local (por exemplo, `0.0.0.0:8080`), o processo **recusa iniciar sem** `NOTES_AUTH_PASSWORD`.
@@ -74,7 +107,7 @@ A autenticação usa uma única senha compartilhada (não há contas ou permiss�
 
 O frontend exibe a tela de entrada automaticamente. O endpoint `/api/health` permanece público para health checks; `/api/auth/status` e `/api/auth/login` são públicos por necessidade. Os demais endpoints `/api/*`, inclusive backup, exportação e downloads de anexos, exigem sessão válida.
 
-Defina a variável no ambiente do serviço (por exemplo, em um arquivo de ambiente com permissões restritas); não coloque a senha no repositório, no histórico de comandos compartilhado ou em URLs. O `./run.sh` continua sendo um launcher de desenvolvimento local; para publicar, use o binário integrado atrás do proxy HTTPS.
+Defina a variável no ambiente do serviço (por exemplo, em um arquivo de ambiente com permissões restritas); não coloque a senha no repositório, no histórico de comandos compartilhado ou em URLs. O `./run.sh` gera e reutiliza a senha local em `.run/auth.env`; esse arquivo também pode ser usado pelo Docker Compose.
 
 ## O que já funciona
 
