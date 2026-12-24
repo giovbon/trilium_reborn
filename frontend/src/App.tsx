@@ -720,7 +720,7 @@ export default function App() {
                     <span>ANEXOS</span>
                     <span class="attribute-count">{attachments().length}</span>
                   </div>
-                  <label class="attachment-upload" classList={{ disabled: attachmentBusy() }}>
+                  <label class={attachmentBusy() ? "attachment-upload disabled" : "attachment-upload"}>
                     <span>{attachmentBusy() ? "Enviando…" : "＋ Anexar arquivo"}</span>
                     <input
                       type="file"
