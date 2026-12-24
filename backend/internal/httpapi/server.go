@@ -25,6 +25,7 @@ type Server struct {
 	mux     *http.ServeMux
 	blobDir string
 	blobMu  sync.Mutex
+	auth    *authManager
 }
 
 func New(db *sql.DB, static fs.FS) http.Handler {
@@ -34,16 +35,38 @@ func New(db *sql.DB, static fs.FS) http.Handler {
 // NewWithBlobDir configures the filesystem directory used for content-addressed
 // attachment data. Keep this directory together with the SQLite database in backups.
 func NewWithBlobDir(db *sql.DB, static fs.FS, blobDir string) http.Handler {
+	handler, _ := NewWithBlobDirAndAuth(db, static, blobDir, "")
+	return handler
+}
+
+// NewWithBlobDirAndAuth enables single-password sessions when password is not
+// empty. An empty password keeps the local-only development mode unauthenticated.
+func NewWithBlobDirAndAuth(db *sql.DB, static fs.FS, blobDir, password string) (http.Handler, error) {
+	var auth *authManager
+	if password != "" {
+		var err error
+		auth, err = newAuthManager(password)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if strings.TrimSpace(blobDir) == "" {
 		blobDir = filepath.Join("data", "blobs")
 	}
-	s := &Server{db: db, static: static, mux: http.NewServeMux(), blobDir: blobDir}
+	s := &Server{db: db, static: static, mux: http.NewServeMux(), blobDir: blobDir, auth: auth}
 	s.routes()
-	return observability(securityHeaders(s.mux))
+	var handler http.Handler = securityHeaders(s.mux)
+	if auth != nil {
+		handler = auth.middleware(handler)
+	}
+	return observability(handler), nil
 }
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", s.health)
+	s.mux.HandleFunc("GET /api/auth/status", s.authStatus)
+	s.mux.HandleFunc("POST /api/auth/login", s.authLogin)
+	s.mux.HandleFunc("POST /api/auth/logout", s.authLogout)
 	s.mux.HandleFunc("GET /api/tree", s.tree)
 	s.mux.HandleFunc("GET /api/trash", s.listTrash)
 	s.mux.HandleFunc("GET /api/notes/{id}", s.getNote)
