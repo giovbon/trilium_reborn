@@ -93,7 +93,6 @@ function persistStoredBoolean(key: string, value: boolean) {
 
 export default function App(props: { onLogout?: () => void } = {}) {
   const [childOrderRevision, setChildOrderRevision] = createSignal(0);
-  const childViewKey = createMemo(() => ({ id: note()?.id, revision: childOrderRevision() }));
   const [treeCollections, setTreeCollections] = createSignal<Record<string, TreeCollection>>({});
   const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -113,6 +112,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
   const [titleOverrides, setTitleOverrides] = createSignal<Record<string, string>>({});
   const [attachmentsByParent, setAttachmentsByParent] = createSignal<Record<string, Attachment[]>>({});
   const [note, setNote] = createSignal<Note | null>(null);
+  const childViewKey = createMemo(() => ({ id: note()?.id, revision: childOrderRevision() }));
   const [title, setTitle] = createSignal("");
   const [content, setContent] = createSignal("");
   const [richDocument, setRichDocument] = createSignal<import("./api").ProseMirrorDocument | null>(null);
