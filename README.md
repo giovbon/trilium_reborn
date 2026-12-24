@@ -64,7 +64,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Vincular a nota aberta em outro local (clone por referência, sem duplicar o conteúdo).
 - Desvincular uma localização sem apagar a nota; a API impede remover a última localização e perder o acesso pela árvore.
 - Impedir ciclos na hierarquia.
-- Criar, listar e remover atributos `label` e `relation` pela interface e API; armazenar a flag de herança.
+- Criar, listar e remover atributos `label` e `relation`; aplicar herança dos ancestrais ativos e exibir os herdados como somente leitura, com indicação da nota de origem.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
 - Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, código em linha/bloco, listas, citações e linha horizontal; autossalvamento e controle de conflito preservados.
@@ -90,14 +90,15 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | POST | `/api/branches` | Associar nota existente a outro pai (clone por referência) |
 | PATCH | `/api/branches/{id}` | Mover ou reordenar uma ramificação |
 | DELETE | `/api/branches/{id}` | Remover uma localização; a última é protegida com HTTP 409 |
-| GET | `/api/notes/{id}/attributes` | Listar atributos |
+| GET | `/api/notes/{id}/attributes` | Listar atributos locais |
+| GET | `/api/notes/{id}/inherited-attributes` | Listar atributos herdados dos ancestrais ativos |
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
 | DELETE | `/api/attributes/{id}` | Remover atributo |
 | GET | `/api/search?q=<termo>` | Pesquisa FTS5 |
 
 ### Paginação, limites e erros
 
-As listagens de árvore, lixeira, atributos e pesquisa aceitam os parâmetros `limit` e `offset`. As respostas continuam sendo arrays JSON para manter a compatibilidade com o frontend. A paginação é informada nos cabeçalhos:
+As listagens de árvore, lixeira, atributos locais e herdados e pesquisa aceitam os parâmetros `limit` e `offset`. As respostas continuam sendo arrays JSON para manter a compatibilidade com o frontend. A paginação é informada nos cabeçalhos:
 
 - `X-Total-Count`: quantidade total de registros que correspondem à consulta.
 - `X-Limit` e `X-Offset`: tamanho e posição da página retornada.
@@ -161,4 +162,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, aplicação efetiva da herança de atributos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há histórico de versões, importador do Trilium, anexos, autenticação, sincronização, criptografia, scripts, templates, anexos ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
