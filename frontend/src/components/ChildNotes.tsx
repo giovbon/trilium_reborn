@@ -1,9 +1,10 @@
 import { createSignal, onSettled, For, Show } from "solid-js";
-import { api, type NoteView, type TreeItem } from "../api";
+import { api, type NoteView, type TreeItem, type Attachment } from "../api";
 
 export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
-  const [view, setView] = createSignal<NoteView>("cards");
+  const [view, setView] = createSignal<NoteView>("list");
   const [items, setItems] = createSignal<TreeItem[]>([]);
+  const [attachments, setAttachments] = createSignal<Attachment[]>([]);
   const [total, setTotal] = createSignal(0);
   const [loading, setLoading] = createSignal(true);
   const [saving, setSaving] = createSignal(false);
@@ -15,9 +16,9 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
     const version = ++requestVersion;
     setLoading(true); setError("");
     try {
-      const [setting, page] = await Promise.all([api.noteView(props.id), api.treePage(props.id, 50, 0, true)]);
+      const [setting, page, files] = await Promise.all([api.noteView(props.id), api.treePage(props.id, 50, 0, true), api.attachmentsAt(props.id)]);
       if (!alive || version !== requestVersion) return;
-      setView(setting.view); setItems(page.items); setTotal(page.total); setReady(true);
+      setView(setting.view === "cards" ? "list" : setting.view); setAttachments(files); setItems(page.items); setTotal(page.total); setReady(true);
     } catch (e) { if (alive && version === requestVersion) setError(e instanceof Error ? e.message : "Falha ao carregar notas"); }
     finally { if (alive && version === requestVersion) setLoading(false); }
   }
@@ -48,7 +49,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
       <span>Notas filhas <small>({total()})</small></span>
       <Show when={ready()}>
         <div class="child-view-switch" role="group" aria-label="Visualização das notas filhas">
-          <For each={[["cards","Cards"],["list","Lista"],["grid","Grade"]] as const}>{([value,label]) =>
+          <For each={[["list","Lista"],["grid","Grade"],["compact","Compacta"]] as const}>{([value,label]) =>
             <button type="button" class={view() === value ? "button button-ghost active" : "button button-ghost"} aria-pressed={view() === value ? "true" : "false"} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
           }</For>
         </div>
@@ -60,10 +61,17 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
         <For each={items()}>{item =>
           <button type="button" class="child-note" onClick={() => props.onOpen(item.noteId)}>
             <strong>{item.title || "Sem título"}</strong>
-            <Show when={view() !== "list" && item.preview}><span class="child-note-preview">{item.preview}</span></Show>
+            <Show when={view() === "grid" && item.preview}><span class="child-note-preview">{item.preview}</span></Show>
           </button>
         }</For>
       </div>
+      <Show when={attachments().length > 0}>
+        <div class={"child-notes-items child-view-" + view()}>
+          <For each={attachments()}>{file => <a class="child-note" href={api.attachmentDownloadUrl(file.id)} download={file.fileName}>
+            <strong>📎 {file.fileName}</strong><small>Anexo · {Math.ceil(file.size / 1024)} KB</small>
+          </a>}</For>
+        </div>
+      </Show>
       <Show when={items().length < total()}><button type="button" class="button button-ghost" disabled={loading()} onClick={() => void more()}>{loading() ? "Carregando…" : "Carregar mais"}</button></Show>
     </Show>
   </section>;

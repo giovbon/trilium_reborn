@@ -15,7 +15,7 @@ export interface NoteSuggestion {
   type: string;
 }
 
-export type NoteView = "cards" | "list" | "grid";
+export type NoteView = "cards" | "list" | "grid" | "compact";
 
 export interface TreePage {
   items: TreeItem[];

@@ -1327,3 +1327,8 @@ kbd {
 .tree-reorder-button:hover:not(:disabled) { background:var(--panel-3); color:var(--text); }
 .tree-reorder-button:disabled { opacity:.3; cursor:default; }
 @media (hover:none) { .tree-reorder { opacity:1; pointer-events:auto; } }
+
+/* Compact child view and attachment links */
+.child-view-compact { grid-template-columns:1fr; gap:2px; }
+.child-view-compact .child-note { padding:3px 8px; border:0; border-radius:3px; background:transparent; }
+.child-notes a.child-note { text-decoration:none; }

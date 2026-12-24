@@ -11,7 +11,7 @@ func (s *Server) getNoteView(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setNoteView(w http.ResponseWriter, r *http.Request) {
  var v noteView
  if !decodeJSON(w,r,&v) { return }
- if v.View!="cards" && v.View!="list" && v.View!="grid" { writeError(w,400,"invalid_view","Invalid note view"); return }
+ if v.View!="cards" && v.View!="list" && v.View!="grid" && v.View!="compact" { writeError(w,400,"invalid_view","Invalid note view"); return }
  res,err:=s.db.ExecContext(r.Context(),`INSERT INTO note_views(note_id,view) SELECT id,? FROM notes WHERE id=? AND is_deleted=0 ON CONFLICT(note_id) DO UPDATE SET view=excluded.view`,v.View,r.PathValue("id"))
  if err!=nil { writeError(w,500,"database_error","Could not save note view"); return }
  n,err:=res.RowsAffected()
