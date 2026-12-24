@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, For, Show } from "solid-js";
+import { createSignal, onCleanup, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem } from "../api";
 
 export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
@@ -20,7 +20,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
     } catch (e) { if (alive) setError(e instanceof Error ? e.message : "Falha ao carregar notas"); }
     finally { if (alive) setLoading(false); }
   }
-  onMount(() => void load());
+  void load();
   async function changeView(next: NoteView) {
     if (saving() || next === view()) return;
     setSaving(true); setError("");
@@ -43,7 +43,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
       <Show when={ready()}>
         <div class="child-view-switch" role="group" aria-label="Visualização das notas filhas">
           <For each={[["cards","Cards"],["list","Lista"],["grid","Grade"]] as const}>{([value,label]) =>
-            <button type="button" class={["button button-ghost", { active: view() === value }]} aria-pressed={view() === value} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
+            <button type="button" class={view() === value ? "button button-ghost active" : "button button-ghost"} aria-pressed={view() === value ? "true" : "false"} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
           }</For>
         </div>
       </Show>
