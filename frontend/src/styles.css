@@ -188,3 +188,6 @@ kbd { padding: 2px 5px; border: 1px solid #363e49; border-radius: 4px; color: #7
 @media (max-width: 900px) {
   .code-editor-toolbar { align-items: flex-start; flex-direction: column; gap: 5px; padding: 8px 10px; }
 }
+
+.internal-note-link { color: #2563eb; text-decoration: underline; cursor: pointer; }
+.backlinks-panel { padding: 12px; border: 1px solid #8885; border-radius: 8px; margin: 8px 0; }

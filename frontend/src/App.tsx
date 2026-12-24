@@ -27,6 +27,8 @@ export default function App() {
   let editRevision = 0;
   let noteSession = 0;
   let openRequest = 0;
+  const [backlinks, setBacklinks] = createSignal<SearchResult[]>([]);
+  const [backlinkError, setBacklinkError] = createSignal("");
   const [attributes, setAttributes] = createSignal<Attribute[]>([]);
   const [attributeKind, setAttributeKind] = createSignal<"label" | "relation">("label");
   const [attributeName, setAttributeName] = createSignal("");
@@ -211,6 +213,15 @@ export default function App() {
     setMessage("Versão mais recente carregada. Suas alterações locais foram descartadas.");
   }
 
+  async function loadBacklinks(id: string) {
+    try {
+      const items = await api.backlinks(id);
+      if (selectedId() === id) { setBacklinks(items); setBacklinkError(""); }
+    } catch (error) {
+      if (selectedId() === id) setBacklinkError(error instanceof Error ? error.message : "Falha ao carregar backlinks");
+    }
+  }
+
   async function openNote(id: string) {
     if (id === selectedId()) return;
     const request = ++openRequest;
@@ -231,6 +242,9 @@ export default function App() {
       setContent(result.content);
       setRichDocument(result.document ?? null);
       setAttributes(loadedAttributes);
+      setBacklinks([]);
+      setBacklinkError("");
+      void loadBacklinks(id);
       setConflictRemote(null);
       setSaveState("saved");
       setSearchResults(null);
@@ -565,6 +579,14 @@ export default function App() {
                   onChange={(document) => { setRichDocument(document); markDirty(); }}
                 />
               </Show>
+              <section class="backlinks-panel">
+                <div class="attributes-heading"><span>BACKLINKS</span><span class="attribute-count">{backlinks().length}</span></div>
+                <button type="button" class="button button-quiet" onClick={() => { const id = selectedId(); if (id) void loadBacklinks(id); }}>Atualizar</button>
+                <Show when={backlinkError()}><p>{backlinkError()}</p></Show>
+                <Show when={backlinks().length > 0} fallback={<p class="attributes-empty">Nenhuma nota aponta para esta nota.</p>}>
+                  <For each={backlinks()}>{(item) => <button type="button" class="search-result" onClick={() => void openNote(item.noteId)}>{item.title}</button>}</For>
+                </Show>
+              </section>
               <section class="attributes-panel">
                 <div class="attributes-heading">
                   <span>ATRIBUTOS</span>

@@ -7,9 +7,9 @@ export interface TreeItem {
   hasChildren: boolean;
 }
 
-export interface ProseMirrorMark {
-  type: "bold" | "italic" | "strike" | "code";
-}
+export type ProseMirrorMark =
+  | { type: "bold" | "italic" | "strike" | "code" }
+  | { type: "internalLink"; attrs: { noteId: string } };
 
 export interface ProseMirrorNode {
   type:
@@ -214,6 +214,9 @@ export const api = {
   },
   deleteAttribute(id: string): Promise<void> {
     return request<void>(`/api/attributes/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  backlinks(id: string): Promise<SearchResult[]> {
+    return requestAll<SearchResult>(`/api/notes/${encodeURIComponent(id)}/backlinks`);
   },
   search(query: string): Promise<SearchResult[]> {
     return request<SearchResult[]>(`/api/search?q=${encodeURIComponent(query)}`);

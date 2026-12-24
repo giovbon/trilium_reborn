@@ -1,14 +1,28 @@
 import { createEffect, createSignal, onSettled } from "solid-js";
-import { Editor } from "@tiptap/core";
+import { Editor, Mark, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import type { ProseMirrorDocument } from "../api";
+import { api, type ProseMirrorDocument } from "../api";
 
 interface Props {
   noteId: string;
   document?: ProseMirrorDocument | null;
   text: string;
   onChange: (document: ProseMirrorDocument) => void;
+  onOpenNote: (id: string) => void;
 }
+
+const InternalLink = Mark.create({
+  name: "internalLink",
+  inclusive: false,
+  addAttributes() {
+    return { noteId: { default: null, parseHTML: (element) => element.getAttribute("data-note-id"),
+      renderHTML: (attrs) => ({ "data-note-id": attrs.noteId }) } };
+  },
+  parseHTML() { return [{ tag: "span[data-note-id]" }]; },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", mergeAttributes(HTMLAttributes, { class: "internal-note-link", title: "Ctrl/Cmd + clique para abrir" }), 0];
+  },
+});
 
 function toDocument(document: ProseMirrorDocument | null | undefined, text: string): ProseMirrorDocument {
   if (document) return document;
@@ -27,11 +41,35 @@ export default function RichTextEditor(props: Props) {
   const [editor, setEditor] = createSignal<Editor | null>(null);
   const [selectionVersion, setSelectionVersion] = createSignal(0);
 
+  async function insertInternalLink() {
+    const instance = editor();
+    if (!instance) return;
+    const query = window.prompt("Buscar nota de destino:");
+    if (!query?.trim()) return;
+    try {
+      const results = (await api.search(query)).filter((item) => item.noteId !== props.noteId);
+      if (!results.length) { window.alert("Nenhuma nota encontrada."); return; }
+      const choices = results.map((item, i) => `${i + 1}. ${item.title}`).join("\n");
+      const choice = window.prompt("Escolha o número da nota:\n" + choices);
+      if (!choice) return;
+      const index = Number(choice) - 1;
+      if (!Number.isInteger(index) || !results[index]) { window.alert("Opção inválida."); return; }
+      const target = results[index];
+      const { from, to } = instance.state.selection;
+      if (from === to) {
+        instance.chain().focus().insertContent({ type: "text", text: target.title, marks: [{ type: "internalLink", attrs: { noteId: target.noteId } }] }).run();
+      } else {
+        instance.chain().focus().setMark("internalLink", { noteId: target.noteId }).run();
+      }
+    } catch (error) { window.alert(error instanceof Error ? error.message : "Falha ao buscar nota."); }
+  }
+
   onSettled(() => {
     if (!editorElement) return;
     const instance = new Editor({
       element: editorElement,
       extensions: [
+        InternalLink,
         StarterKit.configure({
           // Keep the editor output inside the backend's v1 document schema.
           link: false,
@@ -40,6 +78,14 @@ export default function RichTextEditor(props: Props) {
       ],
       content: toDocument(props.document, props.text),
       editorProps: {
+        handleClick: (_view, _pos, event) => {
+          if (!(event.ctrlKey || event.metaKey) || !(event.target instanceof Element)) return false;
+          const id = event.target.closest("[data-note-id]")?.getAttribute("data-note-id");
+          if (!id) return false;
+          event.preventDefault();
+          props.onOpenNote(id);
+          return true;
+        },
         attributes: {
           class: "tiptap-content",
           role: "textbox",
@@ -120,6 +166,10 @@ export default function RichTextEditor(props: Props) {
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().toggleCodeBlock().run())}>{'{ }'}</button>
         <button type="button" class="editor-tool" aria-label="Linha horizontal" title="Linha horizontal"
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().setHorizontalRule().run())}>―</button>
+        <button type="button" class="editor-tool" title="Inserir link interno" aria-label="Inserir link interno"
+          onMouseDown={keepSelection} onClick={() => void insertInternalLink()}>🔗</button>
+        <button type="button" class="editor-tool" title="Remover link interno" aria-label="Remover link interno"
+          onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().unsetMark("internalLink").run())}>×🔗</button>
         <span class="editor-tool-spacer" />
         <button type="button" class="editor-tool" aria-label="Desfazer" title="Desfazer"
           onMouseDown={keepSelection} onClick={() => run((instance) => instance.chain().focus().undo().run())}>↶</button>
