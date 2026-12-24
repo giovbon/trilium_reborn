@@ -43,7 +43,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
       <Show when={ready()}>
         <div class="child-view-switch" role="group" aria-label="Visualização das notas filhas">
           <For each={[["cards","Cards"],["list","Lista"],["grid","Grade"]] as const}>{([value,label]) =>
-            <button type="button" class="button button-ghost" classList={{active: view() === value}} aria-pressed={view() === value} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
+            <button type="button" class={["button button-ghost", { active: view() === value }]} aria-pressed={view() === value} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
           }</For>
         </div>
       </Show>
