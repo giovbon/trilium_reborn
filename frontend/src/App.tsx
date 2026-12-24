@@ -573,6 +573,7 @@ export default function App() {
                 </Show>
               }>
                 <RichTextEditor
+                    onOpenNote={(id) => void openNote(id)}
                   noteId={note()?.id ?? ""}
                   document={richDocument()}
                   text={content()}
