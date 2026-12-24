@@ -1,7 +1,7 @@
-import { createSignal, onSettled, createEffect, For, Show } from "solid-js";
+import { createSignal, onSettled, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem } from "../api";
 
-export default function ChildNotes(props: { id: string; orderRevision: () => number; onOpen: (id: string) => void }) {
+export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
   const [view, setView] = createSignal<NoteView>("cards");
   const [items, setItems] = createSignal<TreeItem[]>([]);
   const [total, setTotal] = createSignal(0);
@@ -23,10 +23,7 @@ export default function ChildNotes(props: { id: string; orderRevision: () => num
   }
   // Solid 2 component bodies are pure: start loading after the render settles.
   onSettled(() => {
-    createEffect(() => {
-      props.orderRevision();
-      void load();
-    });
+    void load();
     return () => { alive = false; requestVersion++; };
   });
   async function changeView(next: NoteView) {

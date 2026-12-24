@@ -93,6 +93,7 @@ function persistStoredBoolean(key: string, value: boolean) {
 
 export default function App(props: { onLogout?: () => void } = {}) {
   const [childOrderRevision, setChildOrderRevision] = createSignal(0);
+  const childViewKey = createMemo(() => ({ id: note()?.id, revision: childOrderRevision() }));
   const [treeCollections, setTreeCollections] = createSignal<Record<string, TreeCollection>>({});
   const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -1336,7 +1337,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} onOpen={(child) => void openNote(child)} />}</Show>
+                  <Show when={childViewKey()} keyed>{(key) => <Show when={key.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>}</Show>
                 </article>
               </Show>
             }>
