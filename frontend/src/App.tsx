@@ -49,6 +49,7 @@ export default function App() {
   const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(600);
+  let treeViewport: HTMLDivElement | undefined;
   const treeReloadPending = new Set<string>();
   const [trashItems, setTrashItems] = createSignal<TrashItem[]>([]);
   const [sidebarView, setSidebarView] = createSignal<"notes" | "trash">("notes");
@@ -263,7 +264,7 @@ export default function App() {
 
   const treeWindow = createMemo(() => {
     const entries = visibleTreeEntries();
-    const start = Math.max(0, Math.floor(scrollTop() / TREE_ROW_HEIGHT) - TREE_OVERSCAN);
+    const start = Math.min(entries.length, Math.max(0, Math.floor(scrollTop() / TREE_ROW_HEIGHT) - TREE_OVERSCAN));
     const end = Math.min(
       entries.length,
       Math.ceil((scrollTop() + viewportHeight()) / TREE_ROW_HEIGHT) + TREE_OVERSCAN,
@@ -281,7 +282,7 @@ export default function App() {
     const end = Math.ceil((top + height) / TREE_ROW_HEIGHT) + TREE_OVERSCAN + TREE_PREFETCH_ROWS;
 
     for (const [key, collection] of Object.entries(treeCollections())) {
-      if (!collection.loaded || collection.loading || collection.items.length >= collection.total) continue;
+      if (!collection.loaded || collection.loading || collection.error || collection.items.length >= collection.total) continue;
       const lastBranchId = collection.items[collection.items.length - 1]?.branchId;
       if (!lastBranchId) continue;
 
@@ -293,6 +294,12 @@ export default function App() {
       );
       if (nearViewport) void loadTreePage(key === ROOT_TREE_KEY ? null : key);
     }
+  }
+
+  function attachTreeViewport(viewport: HTMLDivElement) {
+    treeViewport = viewport;
+    viewport.scrollTop = scrollTop();
+    setViewportHeight(viewport.clientHeight || 600);
   }
 
   function handleTreeScroll(event: Event) {
@@ -820,7 +827,7 @@ export default function App() {
                 passe o mouse sobre a nota que será o destino e clique em <strong>Vincular</strong>.
               </div>
             </Show>
-            <div class="tree-viewport" onScroll={handleTreeScroll}>
+            <div class="tree-viewport" ref={attachTreeViewport} onScroll={handleTreeScroll}>
               <div class="tree-window-spacer" style={{ height: `${treeWindow().before}px` }} aria-hidden="true" />
               <ul class="tree-root">
                 <For each={treeWindow().items}>
