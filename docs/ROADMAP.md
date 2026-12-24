@@ -33,7 +33,7 @@
 
 - [x] Herança de atributos calculada pelos ancestrais ativos, deduplicada em DAGs e coberta por testes.
 - [x] Anexos com blobs SHA-256, deduplicação entre notas e remoção após a última referência.
-- [ ] Exportação e backup.
+- [x] Exportação portátil versionada (JSON + blobs) e backup ZIP restaurável (snapshot SQLite + blobs), com verificação SHA-256.
 
 ## Fora do escopo (decisão explícita)
 

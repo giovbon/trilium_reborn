@@ -12,6 +12,7 @@ Construir uma aplicação de conhecimento pessoal acessível pelo navegador, com
 - `note_attachments`: referências de anexos associadas às notas.
 - `blobs`: metadados de conteúdo imutável endereçado por SHA-256; os bytes ficam no diretório de blobs.
 - `notes_fts`: índice derivado para pesquisa, mantido por triggers SQLite.
+- Exportações e backups são empacotados em ZIP; o backup inclui snapshot SQLite independente e os blobs, e a exportação portátil inclui dados JSON e blobs.
 
 SQLite é a fonte de verdade para notas, relações e referências de anexos. Os bytes dos anexos ficam em arquivos endereçados por SHA-256, fora do banco; o diretório de blobs deve acompanhar o arquivo SQLite em backups. Não há árvore inteira duplicada em RAM. O frontend pede os filhos de um nó somente quando o usuário o expande.
 

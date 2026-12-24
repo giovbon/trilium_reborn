@@ -502,6 +502,10 @@ export default function App() {
           />
           <kbd>Enter</kbd>
         </form>
+        <div class="data-actions">
+          <a class="button button-quiet" href="/api/export" title="Exportar notas e anexos em formato JSON">Exportar</a>
+          <a class="button button-quiet" href="/api/backup" title="Baixar backup completo para restauração">Backup</a>
+        </div>
         <button class="button button-quiet" type="button" disabled={busy()} onClick={() => createNote(null, "code")}>
           <span>{"{ }"}</span> Código
         </button>

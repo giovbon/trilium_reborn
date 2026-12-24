@@ -59,6 +59,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/notes/{id}/inherited-attributes", s.listInheritedAttributes)
 	s.mux.HandleFunc("GET /api/notes/{id}/attachments", s.listAttachments)
 	s.mux.HandleFunc("POST /api/notes/{id}/attachments", s.uploadAttachment)
+	s.mux.HandleFunc("GET /api/backup", s.downloadBackup)
+	s.mux.HandleFunc("GET /api/export", s.downloadExport)
 	s.mux.HandleFunc("GET /api/attachments/{id}/download", s.downloadAttachment)
 	s.mux.HandleFunc("DELETE /api/attachments/{id}", s.deleteAttachment)
 	s.mux.HandleFunc("POST /api/notes/{id}/attributes", s.createAttribute)

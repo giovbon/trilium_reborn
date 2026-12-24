@@ -67,6 +67,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label` e `relation`; aplicar herança dos ancestrais ativos e exibir os herdados como somente leitura, com indicação da nota de origem.
 - Anexar, listar, baixar e remover arquivos de até 16 MiB; conteúdos idênticos compartilham blobs SHA-256 entre notas.
+- Baixar backup ZIP consistente com snapshot SQLite e blobs ou exportação portátil JSON com notas, ramificações, atributos, anexos e blobs.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas.
 - Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
 - Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, código em linha/bloco, listas, citações e linha horizontal; autossalvamento e controle de conflito preservados.
@@ -97,6 +98,8 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 | GET | `/api/notes/{id}/attachments` | Listar anexos da nota |
 | POST | `/api/notes/{id}/attachments` | Enviar um arquivo multipart no campo `file` (máx. 16 MiB) |
 | GET | `/api/attachments/{id}/download` | Baixar o conteúdo do anexo |
+| GET | `/api/backup` | Baixar ZIP completo com snapshot SQLite, blobs e manifest |
+| GET | `/api/export` | Baixar ZIP portátil com dados JSON e blobs |
 | DELETE | `/api/attachments/{id}` | Remover a referência e apagar o blob se não houver outras notas usando-o |
 | POST | `/api/notes/{id}/attributes` | Criar atributo |
 | DELETE | `/api/attributes/{id}` | Remover atributo |
@@ -115,6 +118,26 @@ Os padrões são 100 itens por página (50 na pesquisa); o máximo é 500 itens 
 Limites de entrada: corpo JSON de até 8 MiB, conteúdo individual de nota de até 4 MiB, upload individual de até 16 MiB (multipart com limite total de 17 MiB), consulta de pesquisa de até 256 bytes, título de até 500 bytes, tipo de nota de até 40 bytes, nome de atributo de até 200 bytes e valor de atributo de até 4.000 bytes. JSON malformado, com campos desconhecidos ou com mais de um valor é rejeitado.
 
 Erros seguem o envelope `{"error":{"code":"...","message":"...","requestId":"..."}}`. O mesmo identificador é enviado no cabeçalho `X-Request-ID`, facilitando relacionar a resposta com os logs. O backend emite logs estruturados em JSON no stdout, com método, caminho (sem query string), status HTTP, bytes, duração e identificador da requisição.
+
+### Exportação e backup
+
+A interface oferece **Exportar** e **Backup** no menu superior. As duas operações geram arquivos ZIP sob demanda:
+
+- **Backup (/api/backup)**: contém manifest.json, um snapshot consistente em database.sqlite e todos os blobs em blobs/<prefixo>/<sha256>. O snapshot é criado com VACUUM INTO; não é uma cópia ingênua do arquivo SQLite ativo nem depende de copiar arquivos WAL.
+- **Exportação (/api/export)**: contém manifest.json, export.json e os mesmos blobs. O JSON preserva notas (inclusive as da lixeira), documentos ricos, ramificações, atributos, referências dos anexos e metadados dos blobs. É um formato portátil para leitura e conversão; ainda não existe importador desse formato.
+
+O manifest informa a versão do formato, data, caminhos, tamanhos e SHA-256 de cada arquivo incluído. A geração verifica os hashes dos blobs antes de entregar o arquivo.
+
+#### Restaurar um backup completo
+
+1. Encerre o Notes Core completamente.
+2. Guarde uma cópia dos arquivos atuais do banco e do diretório de blobs.
+3. Extraia o ZIP do backup em uma pasta temporária.
+4. Substitua o arquivo SQLite configurado para a aplicação pelo database.sqlite extraído.
+5. Substitua o diretório configurado em -blobs (ou blob_directory no log de inicialização) pela pasta blobs/ extraída, mantendo os subdiretórios e nomes por hash.
+6. Inicie a aplicação novamente.
+
+Use os caminhos efetivos exibidos no log de inicialização: database e blob_directory. Ao usar o binário integrado, eles também podem ser definidos com -db e -blobs. Não restaure arquivos SQLite enquanto o servidor estiver aberto. A exportação JSON não substitui o backup restaurável.
 
 ### Exemplo: criar nota
 
@@ -168,4 +191,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há histórico de versões, importador do Trilium, exportação/backup, autenticação, sincronização, criptografia, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há histórico de versões, importador do Trilium, importador da exportação JSON, autenticação, sincronização, criptografia, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.

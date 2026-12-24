@@ -45,6 +45,12 @@ O endpoint `GET /api/notes/{id}/inherited-attributes` retorna essa coleção e a
 
 A migration `003_attachment_blobs.sql` só acrescenta as tabelas e índices; não altera notas ou atributos existentes.
 
+## Exportação e backup
+
+O backup completo inclui um snapshot SQLite independente, criado por VACUUM INTO, e todos os blobs referenciados, com manifesto de SHA-256 e tamanho. O endpoint mantém o bloqueio usado por uploads e remoções de anexos durante a captura e cópia dos blobs, evitando misturar referências de uma operação com arquivos de outra.
+
+A exportação portátil inclui todas as notas (inclusive excluídas logicamente), documentos, branches, atributos, anexos e metadados de blobs em export.json, além dos arquivos binários em blobs/. O formato é versionado e não inclui índices derivados como FTS5. Ainda não existe importador de notes-core-export.
+
 ## notes_fts
 
 Índice FTS5 de título e texto de conteúdo. É um dado derivado: triggers atualizam o índice quando uma nota é criada, alterada ou fisicamente removida. Para documentos ricos, `notes.content` contém uma projeção textual derivada de `document_json`, sem marcas ou formatação.
