@@ -18,7 +18,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
     try {
       const [setting, page, files] = await Promise.all([api.noteView(props.id), api.treePage(props.id, 50, 0, true), api.attachmentsAt(props.id)]);
       if (!alive || version !== requestVersion) return;
-      setView(setting.view === "cards" ? "list" : setting.view); setAttachments(files); setItems(page.items); setTotal(page.total); setReady(true);
+      setView(setting.view); setAttachments(files); setItems(page.items); setTotal(page.total); setReady(true);
     } catch (e) { if (alive && version === requestVersion) setError(e instanceof Error ? e.message : "Falha ao carregar notas"); }
     finally { if (alive && version === requestVersion) setLoading(false); }
   }
