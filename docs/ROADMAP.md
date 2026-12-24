@@ -27,7 +27,7 @@
 - [x] TipTap/ProseMirror integrado sem dependência React, com toolbar e autosave de documentos v1.
 - [x] CodeMirror 6 para notas de código, com seleção/detecção de linguagem e texto simples no armazenamento.
 - [x] Links internos e backlinks.
-- [ ] Renderização segura de conteúdo.
+- [x] Renderização de conteúdo pelo schema, com colagem em texto simples e sem importação de HTML por arraste.
 
 ## Marco 3 — Recursos de conhecimento
 

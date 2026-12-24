@@ -111,3 +111,9 @@ Exemplo de atualização:
 ## Links internos
 
 O botão de link busca uma nota de destino. Se houver texto selecionado, ele recebe o link; caso contrário, o título do destino é inserido. Ctrl/Cmd + clique abre o destino. Backlinks são calculados a partir dos documentos salvos pelo endpoint paginado `GET /api/notes/{id}/backlinks`; o painel pode ser atualizado manualmente. Links para notas excluídas podem permanecer no documento.
+
+## Entrada e renderização de conteúdo
+
+O editor renderiza documentos pelo schema do ProseMirror, não como HTML arbitrário. A colagem aceita somente texto simples (quebras de linha viram parágrafos); HTML e arquivos da área de transferência não são importados. O arraste de conteúdo externo para o editor é ignorado. Links internos são marcas com ID validado, não URLs fornecidas pelo documento. Notas de código são exibidas como texto pelo CodeMirror.
+
+A API valida a estrutura antes de salvar. Conteúdo antigo em texto simples permanece texto; caracteres como `<` e `>` não são interpretados como HTML. O título e os resultados de busca são exibidos como texto pela interface. Este comportamento não substitui autenticação antes de expor o serviço à rede.

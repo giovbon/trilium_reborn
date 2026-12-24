@@ -78,6 +78,27 @@ export default function RichTextEditor(props: Props) {
       ],
       content: toDocument(props.document, props.text),
       editorProps: {
+        // Clipboard HTML is not imported into the document. Paste plain text
+        // as paragraphs, retaining line breaks without importing markup.
+        handlePaste: (view, event) => {
+          event.preventDefault();
+          const text = event.clipboardData?.getData("text/plain");
+          if (!text) return true;
+          const lines = text.replace(/\r\n?/g, "\n").split("\n");
+          const paragraphs = lines.map((line) => ({
+            type: "paragraph",
+            ...(line ? { content: [{ type: "text", text: line }] } : {}),
+          }));
+          view.dispatch(view.state.tr.replaceSelection(
+            view.state.schema.nodeFromJSON({ type: "doc", content: paragraphs }).slice(0)
+          ).scrollIntoView());
+          return true;
+        },
+        // Do not import external HTML or files by dropping them into the editor.
+        handleDrop: (_view, event) => {
+          event.preventDefault();
+          return true;
+        },
         handleClick: (_view, _pos, event) => {
           if (!(event.ctrlKey || event.metaKey) || !(event.target instanceof Element)) return false;
           const id = event.target.closest("[data-note-id]")?.getAttribute("data-note-id");
