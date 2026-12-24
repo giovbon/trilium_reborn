@@ -216,7 +216,7 @@ func (s *Server) buildArchive(ctx context.Context, mode archiveMode) (archivePat
 		if err != nil {
 			return "", "", "", fmt.Errorf("inspect blob %s: %w", blob.SHA256, err)
 		}
-		if entry.Size != blob.Size || entry.SHA256 != blob.SHA256 {
+		if entry.size != blob.Size || entry.sha256 != blob.SHA256 {
 			return "", "", "", fmt.Errorf("blob %s does not match its recorded size or SHA-256", blob.SHA256)
 		}
 		entries = append(entries, entry)
