@@ -16,6 +16,14 @@ Construir uma aplicação de conhecimento pessoal acessível pelo navegador, com
 
 SQLite é a fonte de verdade para notas, relações e referências de anexos. Os bytes dos anexos ficam em arquivos endereçados por SHA-256, fora do banco; o diretório de blobs deve acompanhar o arquivo SQLite em backups. Não há árvore inteira duplicada em RAM. O frontend pede os filhos de um nó somente quando o usuário o expande.
 
+## Pool de conexões SQLite
+
+A aplicação usa até duas conexões SQLite. A decisão foi tomada após benchmarks de leituras da árvore e pesquisa FTS5 em um conjunto sintético de 12 mil notas: no primeiro baseline de CI, duas conexões tiveram menor tempo na carga mista concorrente que uma, quatro ou oito. O valor é conservador; SQLite continua serializando escritores.
+
+As configurações que pertencem a cada conexão (foreign_keys, synchronous, busy_timeout e temp_store) são aplicadas por um connection hook do driver, inclusive quando o pool abre uma conexão posteriormente. WAL é habilitado uma vez para o arquivo do banco. Testes verificam os pragmas nas conexões do pool e executam inserts concorrentes.
+
+Os números do baseline são dependentes da máquina e não devem ser tratados como garantia de latência. Consulte [PERFORMANCE.md](PERFORMANCE.md) para reproduzir e interpretar as medições.
+
 ## Conteúdo de notas
 
 Notas simples mantêm o texto original em `notes.content`. Notas ricas armazenam o JSON ProseMirror em `notes.document_json`, identificado por `notes.document_version`. A coluna `content` recebe somente uma projeção textual para manter a pesquisa FTS5 e compatibilidade com clientes antigos.

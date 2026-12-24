@@ -1,30 +1,52 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
 	"io/fs"
 	"sort"
+	"sync"
 	"time"
 
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Open opens SQLite, applies connection pragmas and runs pending migrations.
-// A single connection is intentional for this first single-user version: it
-// avoids per-connection pragma drift and serializes writes through database/sql.
-// The pool can be widened after read/write contention is benchmarked.
+const sqliteMaxOpenConnections = 2
+
+var registerSQLiteConnectionHook sync.Once
+
+// Open opens SQLite, configures the connection pool, applies database-wide
+// pragmas and runs pending migrations. Every pooled connection receives the
+// connection-local pragmas through modernc.org/sqlite's connection hook.
 func Open(path string) (*sql.DB, error) {
+	registerSQLiteConnectionHook.Do(func() {
+		sqlite.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, _ string) error {
+			pragmas := []string{
+				"PRAGMA foreign_keys = ON",
+				"PRAGMA synchronous = NORMAL",
+				"PRAGMA busy_timeout = 5000",
+				"PRAGMA temp_store = MEMORY",
+			}
+			for _, pragma := range pragmas {
+				if _, err := conn.ExecContext(context.Background(), pragma, nil); err != nil {
+					return fmt.Errorf("apply connection pragma %q: %w", pragma, err)
+				}
+			}
+			return nil
+		})
+	})
+
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
+	db.SetMaxOpenConns(sqliteMaxOpenConnections)
+	db.SetMaxIdleConns(sqliteMaxOpenConnections)
 	db.SetConnMaxLifetime(0)
 
 	if err := db.Ping(); err != nil {
@@ -32,18 +54,11 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("ping SQLite: %w", err)
 	}
 
-	pragmas := []string{
-		`PRAGMA foreign_keys = ON`,
-		`PRAGMA journal_mode = WAL`,
-		`PRAGMA synchronous = NORMAL`,
-		`PRAGMA busy_timeout = 5000`,
-		`PRAGMA temp_store = MEMORY`,
-	}
-	for _, pragma := range pragmas {
-		if _, err := db.Exec(pragma); err != nil {
-			db.Close()
-			return nil, fmt.Errorf("apply %s: %w", pragma, err)
-		}
+	// journal_mode is persistent for the database file; the other settings
+	// above are connection-local and are therefore installed by the hook.
+	if _, err := db.Exec("PRAGMA journal_mode = WAL"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("apply PRAGMA journal_mode = WAL: %w", err)
 	}
 
 	if err := migrate(db, migrationFiles); err != nil {

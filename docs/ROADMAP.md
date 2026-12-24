@@ -45,7 +45,7 @@ Os recursos abaixo não devem ser implementados neste projeto, salvo se o usuár
 ## Marco 4 — Estabilidade e escala
 
 - [x] Benchmarks reproduzíveis dos caminhos SQL da árvore e da pesquisa FTS5, incluindo leituras concorrentes com pools de 1, 2, 4 e 8 conexões.
-- [ ] Ajustar o pool SQLite somente após interpretar medições de leitura e validar concorrência de escrita.
+- [x] Pool SQLite ajustado para duas conexões após medição, com pragmas por conexão e testes de escritas concorrentes.
 - [ ] Medir e virtualizar a árvore no frontend para bibliotecas grandes, se o custo de DOM justificar.
 - [x] Drag and drop para mover ramificações e controles para reordenar irmãos.
 - [ ] Atalhos de teclado.
