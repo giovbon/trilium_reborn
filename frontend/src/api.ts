@@ -189,7 +189,8 @@ export const api = {
     if (!response.ok) throw await responseError(response);
 
     const items = (await response.json()) as TreeItem[];
-    const totalHeader = Number(response.headers.get("X-Total-Count"));
+    const rawTotal = response.headers.get("X-Total-Count");
+    const totalHeader = rawTotal === null ? Number.NaN : Number(rawTotal);
     return {
       items,
       total: Number.isFinite(totalHeader) && totalHeader >= 0 ? totalHeader : items.length,

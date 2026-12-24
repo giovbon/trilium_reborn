@@ -156,11 +156,26 @@ export default function App() {
 
   async function refreshTree() {
     const collections = treeCollections();
-    const keys = Object.entries(collections)
+    const targets = Object.entries(collections)
       .filter(([, collection]) => collection.loaded || collection.items.length > 0 || collection.loading)
-      .map(([key]) => key);
-    if (!keys.includes(ROOT_TREE_KEY)) keys.unshift(ROOT_TREE_KEY);
-    await Promise.all(keys.map((key) => loadTreePage(key === ROOT_TREE_KEY ? null : key, true)));
+      .map(([key, collection]) => [key, collection.items.length] as const);
+    if (!targets.some(([key]) => key === ROOT_TREE_KEY)) targets.unshift([ROOT_TREE_KEY, 0]);
+
+    await Promise.all(targets.map(async ([key, loadedCount]) => {
+      const parentId = key === ROOT_TREE_KEY ? null : key;
+      await loadTreePage(parentId, true);
+
+      // Refill the number of pages already visited so refreshes and moves do
+      // not strand the user's scroll position beyond the newly loaded rows.
+      let refreshed = treeCollections()[key] ?? emptyTreeCollection();
+      const targetCount = Math.min(loadedCount, refreshed.total);
+      while (refreshed.loaded && !refreshed.loading && refreshed.items.length < targetCount) {
+        const previousCount = refreshed.items.length;
+        await loadTreePage(parentId);
+        refreshed = treeCollections()[key] ?? emptyTreeCollection();
+        if (refreshed.items.length <= previousCount) break;
+      }
+    }));
   }
 
   function toggleTreeBranch(branchId: string, noteId: string, expanded: boolean) {
@@ -206,10 +221,10 @@ export default function App() {
       }
 
       if (collection.items.length === 0) {
-        if (collection.loading || !collection.loaded) {
-          appendStatus(parentId, depth, "Carregando notas…");
-        } else if (collection.error) {
+        if (collection.error) {
           appendStatus(parentId, depth, `Erro: ${collection.error} · clique para tentar novamente`, true);
+        } else if (collection.loading || !collection.loaded) {
+          appendStatus(parentId, depth, "Carregando notas…");
         } else {
           appendStatus(parentId, depth, parentId === null ? "Ainda não há notas. Use “Nova nota” para começar." : "Pasta vazia");
         }
@@ -313,7 +328,7 @@ export default function App() {
     try {
       await api.restoreNote(item.id);
       setTrashItems((items) => items.filter((entry) => entry.id !== item.id));
-      await refreshRoot();
+      await refreshTree();
       setMessage(`"${item.title}" foi restaurada.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível restaurar a nota");
@@ -531,7 +546,7 @@ export default function App() {
             content: "",
             parentId,
           });
-      if (!parentId) await refreshRoot();
+      if (!parentId) await refreshTree();
       await openNote(created.id);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível criar a nota");
@@ -831,8 +846,7 @@ export default function App() {
                     />
                   ) : (
                     <li
-                      class="tree-status"
-                      classList={{ clickable: entry.retryParentId !== undefined }}
+                      class={entry.retryParentId !== undefined ? "tree-status clickable" : "tree-status"}
                       style={{ "--depth": entry.depth }}
                       onClick={entry.retryParentId !== undefined ? () => retryTreeCollection(entry.retryParentId ?? null) : undefined}
                       role={entry.retryParentId !== undefined ? "button" : undefined}

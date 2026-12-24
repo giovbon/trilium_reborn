@@ -80,7 +80,7 @@ export default function TreeItem(props: Props) {
           class="tree-toggle"
           type="button"
           aria-label={props.isExpanded ? "Recolher" : "Expandir"}
-          aria-expanded={props.isExpanded}
+          aria-expanded={String(props.isExpanded)}
           disabled={!props.canExpand}
           onClick={toggle}
         >
