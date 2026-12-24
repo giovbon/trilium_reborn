@@ -8,9 +8,9 @@ RUN_DIR="$ROOT/.run"
 AUTH_ENV_FILE="$RUN_DIR/auth.env"
 DATA_DIR="$ROOT/data"
 DB_PATH="${NOTES_DB:-$DATA_DIR/notes.db}"
-BACKEND_ADDR="127.0.0.1:8080"
+BACKEND_ADDR="127.0.0.1:8180"
 FRONTEND_URL="http://localhost:5173"
-BACKEND_URL="http://127.0.0.1:8080"
+BACKEND_URL="http://127.0.0.1:8180"
 
 BACKEND_PID=""
 FRONTEND_PID=""
@@ -239,7 +239,7 @@ configure_local_auth() {
 
 configure_local_auth
 
-cleanup_port 8080 "backend"
+cleanup_port 8180 "backend"
 cleanup_port 5173 "Vite"
 
 # O Vite 8.4 mantém locks em cacheDir/lock. Um SIGKILL anterior pode deixar
