@@ -67,7 +67,7 @@ A raiz segue o JSON de ProseMirror:
 | Raiz | `doc` |
 | Blocos | `paragraph`, `heading`, `bulletList`, `orderedList`, `listItem`, `blockquote`, `codeBlock`, `horizontalRule` |
 | Inline | `text`, `hardBreak` |
-| Marcas de texto | `bold`, `italic`, `strike`, `code` |
+| Marcas de texto | `bold`, `italic`, `strike`, `code`, `internalLink` |
 
 Atributos permitidos:
 - `heading.level`: inteiro entre 1 e 6.
@@ -86,7 +86,7 @@ A API valida o documento antes de persistir:
 - Nível de título, início de lista e linguagem de código são validados.
 - HTML arbitrário, nós desconhecidos, marcas desconhecidas e atributos não reconhecidos são rejeitados.
 
-O frontend renderiza e edita a estrutura por meio do schema do TipTap 3, nunca inserindo HTML arbitrário vindo do banco. O StarterKit é configurado com `link` e `underline` desativados para manter a saída dentro do subconjunto aceito pela API v1. Links, tabelas, imagens, anexos e nós customizados ficam fora da versão 1; serão adicionados por extensões e uma nova versão do schema, com regras de segurança e migração próprias.
+O frontend renderiza e edita a estrutura por meio do schema do TipTap 3, nunca inserindo HTML arbitrário vindo do banco. O StarterKit é configurado com `link` e `underline` desativados para manter a saída dentro do subconjunto aceito pela API v1. Links internos usam a marca `internalLink` com `attrs.noteId` (ID hexadecimal de 32 caracteres). Links externos, tabelas, imagens e anexos permanecem fora do escopo.
 
 ## Contrato HTTP
 
@@ -107,3 +107,7 @@ Exemplo de atualização:
   "expectedUpdatedAt": "2026-12-21T12:00:00Z"
 }
 ```
+
+## Links internos
+
+O botão de link busca uma nota de destino. Se houver texto selecionado, ele recebe o link; caso contrário, o título do destino é inserido. Ctrl/Cmd + clique abre o destino. Backlinks são calculados a partir dos documentos salvos pelo endpoint paginado `GET /api/notes/{id}/backlinks`; o painel pode ser atualizado manualmente. Links para notas excluídas podem permanecer no documento.
