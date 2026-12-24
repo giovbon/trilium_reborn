@@ -92,6 +92,7 @@ function persistStoredBoolean(key: string, value: boolean) {
 }
 
 export default function App(props: { onLogout?: () => void } = {}) {
+  const [childOrderRevision, setChildOrderRevision] = createSignal(0);
   const [treeCollections, setTreeCollections] = createSignal<Record<string, TreeCollection>>({});
   const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -758,6 +759,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     setMessage("");
     try {
       await api.updateBranch(branchId, parentId, position);
+      setChildOrderRevision((revision) => revision + 1);
       await refreshTree();
       const currentId = selectedId();
       if (currentId) void loadInheritedAttributes(currentId);
@@ -1334,7 +1336,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>
+                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} onOpen={(child) => void openNote(child)} />}</Show>
                 </article>
               </Show>
             }>
