@@ -90,7 +90,7 @@ function persistStoredBoolean(key: string, value: boolean) {
   }
 }
 
-export default function App() {
+export default function App(props: { onLogout?: () => void } = {}) {
   const [treeCollections, setTreeCollections] = createSignal<Record<string, TreeCollection>>({});
   const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
   const [scrollTop, setScrollTop] = createSignal(0);
@@ -1076,6 +1076,11 @@ export default function App() {
           <button class="button button-primary" type="button" disabled={busy()} onClick={() => createNote(null)}>
             <Icon name="plus" size={14} /><span>Nova nota</span>
           </button>
+          <Show when={props.onLogout}>
+            <button class="button button-ghost session-logout" type="button" title="Encerrar sessão" onClick={() => void props.onLogout?.()}>
+              <Icon name="log-out" size={14} /><span>Sair</span>
+            </button>
+          </Show>
         </div>
       </header>
 

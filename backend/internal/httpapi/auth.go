@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -194,14 +195,7 @@ func (a *authManager) revokeSession(r *http.Request) {
 		}
 	}
 
-	http.SetCookie(nilResponseWriter{}, &http.Cookie{})
 }
-
-type nilResponseWriter struct{}
-
-func (nilResponseWriter) Header() http.Header         { return make(http.Header) }
-func (nilResponseWriter) Write([]byte) (int, error)    { return 0, nil }
-func (nilResponseWriter) WriteHeader(int)              {}
 
 func (a *authManager) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
@@ -288,7 +282,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !s.auth.allowLoginAttempt(r.RemoteAddr, time.Now()) {
-		w.Header().Set("Retry-After", strconvItoa(int(loginWindow.Seconds())))
+		w.Header().Set("Retry-After", strconv.Itoa(int(loginWindow.Seconds())))
 		writeError(w, http.StatusTooManyRequests, "login_rate_limited", "Too many login attempts; try again in 15 minutes")
 		return
 	}

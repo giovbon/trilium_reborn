@@ -3,7 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -76,8 +75,6 @@ func TestPasswordAuthenticationProtectsAPIAndSupportsSessions(t *testing.T) {
 	noteBody, _ := json.Marshal(map[string]any{
 		"title": "Protected", "type": "text", "content": "private", "parentId": nil,
 	})
-	crossOrigin := performRequest(handler, http.MethodPost, "http://example.com/api/notes", noteBody, session)
-	crossOrigin.Header().Set("Origin", "https://attacker.example")
 	crossOriginResult := httptest.NewRecorder()
 	crossOriginRequest := httptest.NewRequest(http.MethodPost, "http://example.com/api/notes", bytes.NewReader(noteBody))
 	crossOriginRequest.AddCookie(session)
@@ -158,5 +155,3 @@ func performRequest(handler http.Handler, method, target string, body []byte, co
 	handler.ServeHTTP(response, request)
 	return response
 }
-
-var _ fs.FS = fstest.MapFS{}

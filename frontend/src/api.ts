@@ -110,6 +110,11 @@ export interface Attribute {
   updatedAt: string;
 }
 
+export interface AuthStatus {
+  enabled: boolean;
+  authenticated: boolean;
+}
+
 interface APIErrorPayload {
   error?: { code?: string; message?: string; requestId?: string };
 }
@@ -123,6 +128,12 @@ export class APIError extends Error {
   ) {
     super(message);
     this.name = "APIError";
+  }
+}
+
+function notifyUnauthorized(response: Response, path: string) {
+  if (response.status === 401 && path !== "/api/auth/login" && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("notes-core:auth-required"));
   }
 }
 
@@ -143,6 +154,7 @@ async function responseError(response: Response): Promise<APIError> {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
+    credentials: "same-origin",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -150,13 +162,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
 
+  notifyUnauthorized(response, path);
   if (!response.ok) throw await responseError(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
 async function requestForm<T>(path: string, form: FormData): Promise<T> {
-  const response = await fetch(path, { method: "POST", body: form });
+  const response = await fetch(path, { method: "POST", body: form, credentials: "same-origin" });
+  notifyUnauthorized(response, path);
   if (!response.ok) throw await responseError(response);
   return (await response.json()) as T;
 }
@@ -172,8 +186,9 @@ async function requestAll<T>(path: string): Promise<T[]> {
     const separator = path.includes("?") ? "&" : "?";
     const response = await fetch(
       `${path}${separator}limit=${pageSize}&offset=${offset}`,
-      { headers: { "Content-Type": "application/json" } },
+      { headers: { "Content-Type": "application/json" }, credentials: "same-origin" },
     );
+    notifyUnauthorized(response, path);
     if (!response.ok) throw await responseError(response);
 
     const page = (await response.json()) as T[];
@@ -185,6 +200,18 @@ async function requestAll<T>(path: string): Promise<T[]> {
 }
 
 export const api = {
+  authStatus(): Promise<AuthStatus> {
+    return request<AuthStatus>("/api/auth/status");
+  },
+  login(password: string): Promise<void> {
+    return request<void>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    });
+  },
+  logout(): Promise<void> {
+    return request<void>("/api/auth/logout", { method: "POST" });
+  },
   async treePage(parentId?: string, limit = 200, offset = 0): Promise<TreePage> {
     const params = new URLSearchParams();
     if (parentId) params.set("parentId", parentId);
@@ -193,7 +220,9 @@ export const api = {
 
     const response = await fetch(`/api/tree?${params.toString()}`, {
       headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
     });
+    notifyUnauthorized(response, "/api/tree");
     if (!response.ok) throw await responseError(response);
 
     const items = (await response.json()) as TreeItem[];

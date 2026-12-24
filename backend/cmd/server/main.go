@@ -28,6 +28,10 @@ func main() {
 	if strings.TrimSpace(*blobDir) == "" {
 		*blobDir = filepath.Join(filepath.Dir(*dbPath), "blobs")
 	}
+	if !isLoopbackListenAddress(*addr) && authPassword == "" {
+		slog.Error("refusing to listen on a non-loopback address without NOTES_AUTH_PASSWORD")
+		os.Exit(1)
+	}
 
 	if err := os.MkdirAll(filepath.Dir(*dbPath), 0o755); err != nil {
 		slog.Error("create database directory", "error", err)
@@ -43,10 +47,6 @@ func main() {
 
 	if err := os.MkdirAll(*blobDir, 0o700); err != nil {
 		slog.Error("create blob storage directory", "error", err)
-		os.Exit(1)
-	}
-	if !isLoopbackListenAddress(*addr) && authPassword == "" {
-		slog.Error("refusing to listen on a non-loopback address without NOTES_AUTH_PASSWORD")
 		os.Exit(1)
 	}
 	handler, err := httpapi.NewWithBlobDirAndAuth(db, web.FS(), *blobDir, authPassword)
