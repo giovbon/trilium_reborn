@@ -222,12 +222,24 @@ configure_local_auth() {
   fi
 
   if [[ -z "${NOTES_AUTH_PASSWORD:-}" ]]; then
-    NOTES_AUTH_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    NOTES_AUTH_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
     [[ "$NOTES_AUTH_PASSWORD" =~ ^[a-f0-9]{64}$ ]] || fail "Não foi possível gerar a senha local."
     log "Senha inicial gerada e salva em $AUTH_ENV_FILE."
   fi
 
-  [[ "$NOTES_AUTH_PASSWORD" != *
+  case "$NOTES_AUTH_PASSWORD" in
+    *$'\\x0a'*|*$'\\x0d'*) fail "NOTES_AUTH_PASSWORD não pode conter quebras de linha." ;;
+  esac
+  password_bytes="$(LC_ALL=C printf '%s' "$NOTES_AUTH_PASSWORD" | wc -c | tr -d ' ')"
+  (( password_bytes >= 12 && password_bytes <= 1024 )) || fail "NOTES_AUTH_PASSWORD deve conter de 12 a 1.024 bytes."
+
+  (umask 077; printf 'NOTES_AUTH_PASSWORD=%s\\n' "$NOTES_AUTH_PASSWORD" > "$AUTH_ENV_FILE")
+  chmod 600 "$AUTH_ENV_FILE"
+  export NOTES_AUTH_PASSWORD
+}
+
+configure_local_auth
+
 cleanup_port 8080 "backend"
 cleanup_port 5173 "Vite"
 
