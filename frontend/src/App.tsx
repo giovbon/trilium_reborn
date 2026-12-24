@@ -1,11 +1,55 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { APIError, api, type Attachment, type Attribute, type Note, type SearchResult, type TrashItem, type TreeItem as TreeNodeData } from "./api";
 import TreeItem from "./components/TreeItem";
 import RichTextEditor from "./components/RichTextEditor";
 import CodeMirrorEditor from "./components/CodeMirrorEditor";
 
+const ROOT_TREE_KEY = "__root__";
+const TREE_PAGE_SIZE = 200;
+const TREE_ROW_HEIGHT = 32;
+const TREE_OVERSCAN = 10;
+const TREE_PREFETCH_ROWS = 20;
+
+interface TreeCollection {
+  items: TreeNodeData[];
+  total: number;
+  loaded: boolean;
+  loading: boolean;
+  error: string;
+}
+
+type FlatTreeEntry =
+  | {
+      kind: "note";
+      key: string;
+      node: TreeNodeData;
+      parentId: string | null;
+      position: number;
+      siblingCount: number;
+      depth: number;
+    }
+  | {
+      kind: "status";
+      key: string;
+      message: string;
+      depth: number;
+      retryParentId?: string | null;
+    };
+
+const emptyTreeCollection = (): TreeCollection => ({
+  items: [],
+  total: 0,
+  loaded: false,
+  loading: false,
+  error: "",
+});
+
 export default function App() {
-  const [rootNodes, setRootNodes] = createSignal<TreeNodeData[]>([]);
+  const [treeCollections, setTreeCollections] = createSignal<Record<string, TreeCollection>>({});
+  const rootNodes = createMemo(() => treeCollections()[ROOT_TREE_KEY]?.items ?? []);
+  const [scrollTop, setScrollTop] = createSignal(0);
+  const [viewportHeight, setViewportHeight] = createSignal(600);
+  const treeReloadPending = new Set<string>();
   const [trashItems, setTrashItems] = createSignal<TrashItem[]>([]);
   const [sidebarView, setSidebarView] = createSignal<"notes" | "trash">("notes");
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -48,12 +92,201 @@ export default function App() {
     });
   }
 
-  async function refreshRoot() {
+  function treeKey(parentId: string | null) {
+    return parentId ?? ROOT_TREE_KEY;
+  }
+
+  async function loadTreePage(parentId: string | null, reset = false): Promise<void> {
+    const key = treeKey(parentId);
+    const current = treeCollections()[key] ?? emptyTreeCollection();
+
+    if (current.loading) {
+      if (reset) treeReloadPending.add(key);
+      return;
+    }
+    if (!reset && current.loaded && current.items.length >= current.total) return;
+
+    const offset = reset ? 0 : current.items.length;
+    setTreeCollections((collections) => ({
+      ...collections,
+      [key]: { ...current, loading: true, error: "" },
+    }));
+
     try {
-      setRootNodes(await api.tree());
+      const page = await api.treePage(parentId ?? undefined, TREE_PAGE_SIZE, offset);
+      setTreeCollections((collections) => {
+        const previous = collections[key] ?? emptyTreeCollection();
+        const items = reset ? page.items : [...previous.items, ...page.items];
+        return {
+          ...collections,
+          [key]: {
+            items,
+            total: page.total,
+            loaded: true,
+            loading: false,
+            error: "",
+          },
+        };
+      });
     } catch (error) {
+      setTreeCollections((collections) => {
+        const previous = collections[key] ?? emptyTreeCollection();
+        return {
+          ...collections,
+          [key]: {
+            ...previous,
+            loading: false,
+            error: error instanceof Error ? error.message : "Falha ao carregar a árvore",
+          },
+        };
+      });
       setMessage(error instanceof Error ? error.message : "Não foi possível carregar a árvore");
     }
+
+    if (treeReloadPending.delete(key)) {
+      void loadTreePage(parentId, true);
+    } else {
+      window.requestAnimationFrame(() => maybeLoadTreePages());
+    }
+  }
+
+  async function refreshRoot() {
+    await loadTreePage(null, true);
+  }
+
+  async function refreshTree() {
+    const collections = treeCollections();
+    const keys = Object.entries(collections)
+      .filter(([, collection]) => collection.loaded || collection.items.length > 0 || collection.loading)
+      .map(([key]) => key);
+    if (!keys.includes(ROOT_TREE_KEY)) keys.unshift(ROOT_TREE_KEY);
+    await Promise.all(keys.map((key) => loadTreePage(key === ROOT_TREE_KEY ? null : key, true)));
+  }
+
+  function toggleTreeBranch(branchId: string, noteId: string, expanded: boolean) {
+    setBranchExpanded(branchId, expanded);
+    if (!expanded) return;
+    const collection = treeCollections()[noteId];
+    if (!collection?.loaded || collection.error) void loadTreePage(noteId, true);
+  }
+
+  async function createTreeChild(parentId: string, branchId: string) {
+    await createNote(parentId);
+    await loadTreePage(parentId, true);
+    setBranchExpanded(branchId, true);
+  }
+
+  function retryTreeCollection(parentId: string | null) {
+    void loadTreePage(parentId, true);
+  }
+
+  const visibleTreeEntries = createMemo<FlatTreeEntry[]>(() => {
+    const collections = treeCollections();
+    const expanded = expandedBranches();
+    const entries: FlatTreeEntry[] = [];
+    const path = new Set<string>();
+
+    const appendStatus = (parentId: string | null, depth: number, message: string, retry = false) => {
+      entries.push({
+        kind: "status",
+        key: `status:${treeKey(parentId)}:${message}`,
+        message,
+        depth,
+        ...(retry ? { retryParentId: parentId } : {}),
+      });
+    };
+
+    const appendCollection = (parentId: string | null, depth: number) => {
+      const key = treeKey(parentId);
+      const collection = collections[key];
+
+      if (!collection) {
+        appendStatus(parentId, depth, "Carregando notas…");
+        return;
+      }
+
+      if (collection.items.length === 0) {
+        if (collection.loading || !collection.loaded) {
+          appendStatus(parentId, depth, "Carregando notas…");
+        } else if (collection.error) {
+          appendStatus(parentId, depth, `Erro: ${collection.error} · clique para tentar novamente`, true);
+        } else {
+          appendStatus(parentId, depth, parentId === null ? "Ainda não há notas. Use “Nova nota” para começar." : "Pasta vazia");
+        }
+        return;
+      }
+
+      collection.items.forEach((node, position) => {
+        entries.push({
+          kind: "note",
+          key: node.branchId,
+          node,
+          parentId,
+          position,
+          siblingCount: Math.max(collection.total, collection.items.length),
+          depth,
+        });
+
+        if (!expanded.has(node.branchId)) return;
+        if (path.has(node.noteId)) {
+          appendStatus(node.noteId, depth + 1, "Ciclo detectado; expansão interrompida.");
+          return;
+        }
+
+        path.add(node.noteId);
+        appendCollection(node.noteId, depth + 1);
+        path.delete(node.noteId);
+      });
+
+      if (collection.loading) appendStatus(parentId, depth, "Carregando mais notas…");
+      else if (collection.error) appendStatus(parentId, depth, `Erro: ${collection.error} · clique para tentar novamente`, true);
+    };
+
+    appendCollection(null, 0);
+    return entries;
+  });
+
+  const treeWindow = createMemo(() => {
+    const entries = visibleTreeEntries();
+    const start = Math.max(0, Math.floor(scrollTop() / TREE_ROW_HEIGHT) - TREE_OVERSCAN);
+    const end = Math.min(
+      entries.length,
+      Math.ceil((scrollTop() + viewportHeight()) / TREE_ROW_HEIGHT) + TREE_OVERSCAN,
+    );
+    return {
+      items: entries.slice(start, end),
+      before: start * TREE_ROW_HEIGHT,
+      after: Math.max(0, entries.length - end) * TREE_ROW_HEIGHT,
+    };
+  });
+
+  function maybeLoadTreePages(top = scrollTop(), height = viewportHeight()) {
+    const entries = visibleTreeEntries();
+    const start = Math.max(0, Math.floor(top / TREE_ROW_HEIGHT) - TREE_OVERSCAN);
+    const end = Math.ceil((top + height) / TREE_ROW_HEIGHT) + TREE_OVERSCAN + TREE_PREFETCH_ROWS;
+
+    for (const [key, collection] of Object.entries(treeCollections())) {
+      if (!collection.loaded || collection.loading || collection.items.length >= collection.total) continue;
+      const lastBranchId = collection.items[collection.items.length - 1]?.branchId;
+      if (!lastBranchId) continue;
+
+      const nearViewport = entries.some((entry, index) =>
+        entry.kind === "note" &&
+        entry.node.branchId === lastBranchId &&
+        index >= start &&
+        index <= end
+      );
+      if (nearViewport) void loadTreePage(key === ROOT_TREE_KEY ? null : key);
+    }
+  }
+
+  function handleTreeScroll(event: Event) {
+    const viewport = event.currentTarget as HTMLDivElement;
+    const top = viewport.scrollTop;
+    const height = viewport.clientHeight;
+    setScrollTop(top);
+    setViewportHeight(height);
+    maybeLoadTreePages(top, height);
   }
 
   async function loadTrash() {
@@ -67,7 +300,7 @@ export default function App() {
   async function showNotes() {
     setSidebarView("notes");
     setSearchResults(null);
-    await refreshRoot();
+    await refreshTree();
   }
 
   async function showTrash() {
@@ -321,7 +554,7 @@ export default function App() {
       cancelAutoSaveTimer();
       noteSession += 1;
       editRevision = 0;
-      setRootNodes((items) => items.filter((item) => item.noteId !== current.id));
+      await refreshTree();
       setNote(null);
       setSelectedId(null);
       setTitle("");
@@ -345,7 +578,7 @@ export default function App() {
     setMessage("");
     try {
       await api.updateBranch(branchId, parentId, position);
-      await refreshRoot();
+      await refreshTree();
       const currentId = selectedId();
       if (currentId) void loadInheritedAttributes(currentId);
       setMessage("Hierarquia atualizada");
@@ -357,7 +590,8 @@ export default function App() {
   function dropBranchOnRoot(event: DragEvent) {
     event.preventDefault();
     const branchId = event.dataTransfer?.getData("text/plain");
-    if (branchId) void moveBranch(branchId, null, rootNodes().length);
+    const rootTotal = treeCollections()[ROOT_TREE_KEY]?.total ?? rootNodes().length;
+    if (branchId) void moveBranch(branchId, null, rootTotal);
   }
 
   async function linkSelectedNote(parentId: string, parentTitle: string) {
@@ -366,7 +600,7 @@ export default function App() {
     setMessage("");
     try {
       await api.createBranch(parentId, childId);
-      await refreshRoot();
+      await refreshTree();
       void loadInheritedAttributes(childId);
       const childTitle = title().trim() || note()?.title || "Nota sem título";
       setMessage(`"${childTitle}" agora também aparece dentro de "${parentTitle}". A localização anterior foi mantida.`);
@@ -378,7 +612,7 @@ export default function App() {
   async function unlinkBranch(branchId: string) {
     try {
       await api.deleteBranch(branchId);
-      await refreshRoot();
+      await refreshTree();
       const currentId = selectedId();
       if (currentId) void loadInheritedAttributes(currentId);
       setMessage("Localização removida. A nota e seu conteúdo foram mantidos.");
@@ -571,31 +805,50 @@ export default function App() {
                 passe o mouse sobre a nota que será o destino e clique em <strong>Vincular</strong>.
               </div>
             </Show>
-            <Show when={rootNodes().length > 0} fallback={<div class="empty-tree">Ainda não há notas.<br />Crie sua primeira nota.</div>}>
+            <div class="tree-viewport" onScroll={handleTreeScroll}>
+              <div class="tree-window-spacer" style={{ height: `${treeWindow().before}px` }} aria-hidden="true" />
               <ul class="tree-root">
-                <For each={rootNodes()}>
-                  {(node, index) => (
+                <For each={treeWindow().items}>
+                  {(entry) => entry.kind === "note" ? (
                     <TreeItem
-                      node={node}
-                      parentId={null}
-                      position={index()}
-                      siblingCount={rootNodes().length}
-                      depth={0}
+                      node={entry.node}
+                      parentId={entry.parentId}
+                      position={entry.position}
+                      siblingCount={entry.siblingCount}
+                      depth={entry.depth}
+                      isExpanded={expandedBranches().has(entry.node.branchId)}
+                      canExpand={entry.node.hasChildren || (treeCollections()[entry.node.noteId]?.total ?? 0) > 0}
+                      loading={treeCollections()[entry.node.noteId]?.loading ?? false}
                       selectedId={selectedId}
                       titleOverrides={titleOverrides}
-                      expandedBranches={expandedBranches}
-                      onExpandedChange={setBranchExpanded}
                       selectedTitle={title}
+                      onExpandedChange={toggleTreeBranch}
                       onSelect={openNote}
-                      onCreateChild={createNote}
+                      onCreateChild={createTreeChild}
                       onMoveBranch={moveBranch}
                       onLinkSelected={linkSelectedNote}
                       onUnlinkBranch={unlinkBranch}
                     />
+                  ) : (
+                    <li
+                      class="tree-status"
+                      classList={{ clickable: entry.retryParentId !== undefined }}
+                      style={{ "--depth": entry.depth }}
+                      onClick={entry.retryParentId !== undefined ? () => retryTreeCollection(entry.retryParentId ?? null) : undefined}
+                      role={entry.retryParentId !== undefined ? "button" : undefined}
+                      tabIndex={entry.retryParentId !== undefined ? 0 : undefined}
+                      onKeyDown={entry.retryParentId !== undefined ? (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          retryTreeCollection(entry.retryParentId ?? null);
+                        }
+                      } : undefined}
+                    >{entry.message}</li>
                   )}
                 </For>
               </ul>
-            </Show>
+              <div class="tree-window-spacer" style={{ height: `${treeWindow().after}px` }} aria-hidden="true" />
+            </div>
           </Show>
           </Show>
           <div class="sidebar-footer">Banco local · SQLite</div>

@@ -14,7 +14,7 @@ Construir uma aplicação de conhecimento pessoal acessível pelo navegador, com
 - `notes_fts`: índice derivado para pesquisa, mantido por triggers SQLite.
 - Exportações e backups são empacotados em ZIP; o backup inclui snapshot SQLite independente e os blobs, e a exportação portátil inclui dados JSON e blobs.
 
-SQLite é a fonte de verdade para notas, relações e referências de anexos. Os bytes dos anexos ficam em arquivos endereçados por SHA-256, fora do banco; o diretório de blobs deve acompanhar o arquivo SQLite em backups. Não há árvore inteira duplicada em RAM. O frontend pede os filhos de um nó somente quando o usuário o expande.
+SQLite é a fonte de verdade para notas, relações e referências de anexos. Os bytes dos anexos ficam em arquivos endereçados por SHA-256, fora do banco; o diretório de blobs deve acompanhar o arquivo SQLite em backups. A árvore não é carregada inteira em RAM nem renderizada integralmente no DOM: cada conjunto de irmãos é buscado em páginas de 200 itens, filhos são consultados somente ao expandir um ramo e a interface achata apenas os ramos expandidos. A lista usa janela de altura fixa (32 px por linha) com dez linhas de margem antes/depois da área visível; páginas adicionais são solicitadas quando o fim de um conjunto de irmãos se aproxima da janela de rolagem.
 
 ## Pool de conexões SQLite
 

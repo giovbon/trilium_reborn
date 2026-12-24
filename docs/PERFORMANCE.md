@@ -56,3 +56,10 @@ Os resultados dependem do processador, armazenamento, versão do Go, versão do 
 O benchmark concorrente é somente de leitura. Ele ajuda a avaliar contenção do pool em acessos simultâneos, mas não representa uma carga mista de escrita, sincronização ou múltiplos usuários. A configuração de produção deve ser reavaliada caso esse perfil mude. Os testes de conexão também validam as pragmas por conexão e a integridade de escritas concorrentes.
 
 A árvore já carrega filhos sob demanda e a API tem paginação. O benchmark mede o custo no banco, não o tempo de renderização do DOM; a decisão sobre virtualização da interface deve ser feita separadamente com uma biblioteca grande e medição no navegador.
+
+
+## Árvore virtualizada no frontend
+
+A árvore usa uma lista plana dos ramos atualmente expandidos, mas mantém carregamento hierárquico sob demanda. Cada endpoint de filhos retorna uma página de até 200 itens; a interface busca a próxima página quando o último item carregado daquele conjunto se aproxima da região visível. O DOM contém somente a janela de linhas na posição de rolagem atual, mais dez linhas de margem em cada direção. A altura de linha é fixa em 32 px para que a posição virtual seja calculada sem medir cada elemento.
+
+A virtualização limita a quantidade de componentes Solid montados mesmo quando a coleção carregada possui milhares de itens. O benchmark Go não mede layout, pintura ou tempo de interação no navegador; esses valores ainda devem ser observados no equipamento de uso. Não há dependência adicional de virtualização no frontend.

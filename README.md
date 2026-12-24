@@ -59,7 +59,7 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 - Criar notas na raiz ou como filhas de outra nota.
 - Abrir e editar notas com autossalvamento após 800 ms sem digitação; o botão Salvar agora continua disponível para gravação imediata.
 - Controle otimista de versão: gravações baseadas em conteúdo desatualizado são rejeitadas e permitem escolher entre manter a versão local ou carregar a versão remota.
-- Listar a árvore sob demanda, carregando filhos somente ao expandir um nó.
+- Árvore hierárquica virtualizada: filhos carregados ao expandir, páginas adicionais buscadas perto do fim da lista e somente as linhas visíveis (com pequena margem) renderizadas no DOM.
 - Mover ramificações para outro pai por arrastar e soltar; mover para a raiz pelo alvo da seção NOTAS.
 - Reordenar irmãos pelos controles de subir/descer.
 - Vincular a nota aberta em outro local (clone por referência, sem duplicar o conteúdo).

@@ -7,6 +7,12 @@ export interface TreeItem {
   hasChildren: boolean;
 }
 
+export interface TreePage {
+  items: TreeItem[];
+  total: number;
+  hasMore: boolean;
+}
+
 export type ProseMirrorMark =
   | { type: "bold" | "italic" | "strike" | "code" }
   | { type: "internalLink"; attrs: { noteId: string } };
@@ -171,6 +177,25 @@ async function requestAll<T>(path: string): Promise<T[]> {
 }
 
 export const api = {
+  async treePage(parentId?: string, limit = 200, offset = 0): Promise<TreePage> {
+    const params = new URLSearchParams();
+    if (parentId) params.set("parentId", parentId);
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+
+    const response = await fetch(`/api/tree?${params.toString()}`, {
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!response.ok) throw await responseError(response);
+
+    const items = (await response.json()) as TreeItem[];
+    const totalHeader = Number(response.headers.get("X-Total-Count"));
+    return {
+      items,
+      total: Number.isFinite(totalHeader) && totalHeader >= 0 ? totalHeader : items.length,
+      hasMore: response.headers.get("X-Has-More") === "true",
+    };
+  },
   tree(parentId?: string): Promise<TreeItem[]> {
     const params = new URLSearchParams();
     if (parentId) params.set("parentId", parentId);

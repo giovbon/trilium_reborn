@@ -1,5 +1,5 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
-import { api, type TreeItem as TreeNodeData } from "../api";
+import { Show } from "solid-js";
+import { type TreeItem as TreeNodeData } from "../api";
 
 interface Props {
   node: TreeNodeData;
@@ -7,56 +7,25 @@ interface Props {
   position: number;
   siblingCount: number;
   depth: number;
+  isExpanded: boolean;
+  canExpand: boolean;
+  loading: boolean;
   selectedId: () => string | null;
   selectedTitle: () => string;
-  expandedBranches: () => Set<string>;
-  onExpandedChange: (branchId: string, expanded: boolean) => void;
+  onExpandedChange: (branchId: string, noteId: string, expanded: boolean) => void;
   titleOverrides: () => Record<string, string>;
   onSelect: (id: string) => void;
-  onCreateChild: (parentId: string) => Promise<void>;
+  onCreateChild: (parentId: string, branchId: string) => Promise<void>;
   onMoveBranch: (branchId: string, parentId: string | null, position?: number) => Promise<void>;
   onLinkSelected: (parentId: string, parentTitle: string) => Promise<void>;
   onUnlinkBranch: (branchId: string) => Promise<void>;
 }
 
 export default function TreeItem(props: Props) {
-  const [loaded, setLoaded] = createSignal(false);
-  const [loading, setLoading] = createSignal(false);
-  const [children, setChildren] = createSignal<TreeNodeData[]>([]);
-  const [loadError, setLoadError] = createSignal("");
-
-  const expanded = () => props.expandedBranches().has(props.node.branchId);
   const nodeTitle = () => props.titleOverrides()[props.node.noteId] ?? props.node.title;
 
-  createEffect(
-    () => expanded(),
-    (isExpanded) => {
-      if (isExpanded && !loaded() && !loading()) void loadChildren();
-    },
-  );
-
-  async function loadChildren() {
-    setLoading(true);
-    setLoadError("");
-    try {
-      setChildren(await api.tree(props.node.noteId));
-      setLoaded(true);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Falha ao carregar filhos");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function toggle() {
-    props.onExpandedChange(props.node.branchId, !expanded());
-  }
-
-  async function addChild(event: MouseEvent) {
-    event.stopPropagation();
-    await props.onCreateChild(props.node.noteId);
-    await loadChildren();
-    props.onExpandedChange(props.node.branchId, true);
+    props.onExpandedChange(props.node.branchId, props.node.noteId, !props.isExpanded);
   }
 
   function startDrag(event: DragEvent) {
@@ -75,7 +44,6 @@ export default function TreeItem(props: Props) {
   async function linkSelected(event: MouseEvent) {
     event.stopPropagation();
     await props.onLinkSelected(props.node.noteId, nodeTitle());
-    props.onExpandedChange(props.node.branchId, true);
   }
 
   async function unlinkThisLocation(event: MouseEvent) {
@@ -87,9 +55,9 @@ export default function TreeItem(props: Props) {
     }
   }
 
-  async function unlinkChildLocation(branchId: string) {
-    await props.onUnlinkBranch(branchId);
-    await loadChildren();
+  async function addChild(event: MouseEvent) {
+    event.stopPropagation();
+    await props.onCreateChild(props.node.noteId, props.node.branchId);
   }
 
   return (
@@ -111,11 +79,12 @@ export default function TreeItem(props: Props) {
         <button
           class="tree-toggle"
           type="button"
-          aria-label={expanded() ? "Recolher" : "Expandir"}
-          disabled={!props.node.hasChildren && !loaded()}
+          aria-label={props.isExpanded ? "Recolher" : "Expandir"}
+          aria-expanded={props.isExpanded}
+          disabled={!props.canExpand}
           onClick={toggle}
         >
-          <Show when={loading()} fallback={props.node.hasChildren || children().length > 0 ? (expanded() ? "⌄" : "›") : "·"}>
+          <Show when={props.loading} fallback={props.canExpand ? (props.isExpanded ? "⌄" : "›") : "·"}>
             <span class="spinner" />
           </Show>
         </button>
@@ -167,37 +136,6 @@ export default function TreeItem(props: Props) {
           <button class="tree-add" type="button" title="Criar nota filha" aria-label="Criar nota filha" onClick={addChild}>+</button>
         </div>
       </div>
-      <Show when={loadError()}>
-        <div class="tree-error" style={{ "--depth": props.depth + 1 }}>{loadError()}</div>
-      </Show>
-      <Show when={expanded()}>
-        <ul class="tree-children">
-          <For each={children()}>
-            {(child, index) => (
-              <TreeItem
-                node={child}
-                parentId={props.node.noteId}
-                position={index()}
-                siblingCount={children().length}
-                depth={props.depth + 1}
-                selectedId={props.selectedId}
-                selectedTitle={props.selectedTitle}
-                expandedBranches={props.expandedBranches}
-                onExpandedChange={props.onExpandedChange}
-                titleOverrides={props.titleOverrides}
-                onSelect={props.onSelect}
-                onCreateChild={props.onCreateChild}
-                onMoveBranch={props.onMoveBranch}
-                onLinkSelected={props.onLinkSelected}
-                onUnlinkBranch={unlinkChildLocation}
-              />
-            )}
-          </For>
-          <Show when={!loading() && children().length === 0}>
-            <li class="tree-empty" style={{ "--depth": props.depth + 1 }}>Pasta vazia</li>
-          </Show>
-        </ul>
-      </Show>
     </li>
   );
 }
