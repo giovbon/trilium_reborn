@@ -34,10 +34,16 @@ A versão 1 é um subconjunto de nós e marcas compatível com o StarterKit do T
 
 No WSL, Vite funciona como servidor de desenvolvimento e encaminha `/api` ao Go. Na build, Vite escreve diretamente em `backend/internal/web/dist`; `go:embed` inclui esses assets no executável.
 
+## Autenticação
+
+O processo recebe a senha por `NOTES_AUTH_PASSWORD`, deriva um verificador PBKDF2-HMAC-SHA256 com salt aleatório e mantém apenas o hash em memória. O navegador recebe cookie de sessão `HttpOnly` e `SameSite=Strict`; sessões têm validade deslizante de 12 horas e são revogadas ao encerrar a sessão ou reiniciar o processo. O middleware protege todos os endpoints de dados, incluindo anexos, exportação e backup; apenas health check, status/login e assets estáticos ficam públicos. Tentativas de login são limitadas por IP e mutações validam a origem da requisição.
+
+A autenticação não substitui TLS: para acesso remoto, mantenha o backend local e use proxy reverso/túnel com HTTPS, encaminhando `X-Forwarded-Proto: https` e o host original.
+
 ## Limites da primeira versão
 
-- Single-user e local-only.
-- Sem autenticação; o listener padrão é `127.0.0.1`.
+- Single-user; o listener padrão é `127.0.0.1`.
+- Autenticação por senha única opcional no modo local e obrigatória em listeners não locais; sessões opacas ficam em memória e protegem todas as rotas de dados. A publicação web deve ocorrer por HTTPS.
 - A interface usa um painel de detalhes à direita para atributos, atributos herdados e backlinks; a barra lateral de notas é redimensionável.
 - Sem sincronização ou colaboração.
 - Sem execução de scripts de notas.

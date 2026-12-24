@@ -54,6 +54,26 @@ cd ../backend && go build -o ../dist/notes-core ./cmd/server
 
 A aplicação integrada fica em `http://127.0.0.1:8080`.
 
+## Autenticação e acesso pela web
+
+O servidor continua escutando em `127.0.0.1:8080` por padrão e, nesse modo local, a autenticação é opcional. Para qualquer endereço não local (por exemplo, `0.0.0.0:8080`), o processo **recusa iniciar sem** `NOTES_AUTH_PASSWORD`.
+
+Configure uma senha exclusiva com pelo menos 12 bytes (máximo de 1.024 bytes):
+
+```bash
+export NOTES_AUTH_PASSWORD='use-uma-senha-longa-e-exclusiva'
+go build -o dist/notes-core ./backend/cmd/server
+./dist/notes-core -addr 127.0.0.1:8080 -db ./data/notes.db
+```
+
+A autenticação usa uma única senha compartilhada (não há contas ou permissões por usuário). O servidor deriva o verificador com PBKDF2-HMAC-SHA256 e salt aleatório; a senha não é gravada no SQLite nem nos logs. Após entrar, o navegador recebe um cookie de sessão aleatório, `HttpOnly` e `SameSite=Strict`, com validade deslizante de 12 horas. As sessões ficam em memória e são invalidadas ao reiniciar o processo. Há limite de cinco tentativas de senha por IP a cada 15 minutos, e requisições que alteram dados validam a origem.
+
+**Para acesso remoto, use HTTPS.** A configuração recomendada é manter o Notes Core em `127.0.0.1` e publicar somente um proxy reverso (Caddy, Nginx ou túnel privado) com TLS. O proxy deve encaminhar o host original e definir `X-Forwarded-Proto: https`; assim o cookie recebe o atributo `Secure`. Não publique diretamente uma porta HTTP sem TLS e não deixe a porta interna acessível fora do proxy. Se o listener for configurado em endereço não local, a senha será obrigatória, mas isso não substitui HTTPS nem firewall.
+
+O frontend exibe a tela de entrada automaticamente. O endpoint `/api/health` permanece público para health checks; `/api/auth/status` e `/api/auth/login` são públicos por necessidade. Os demais endpoints `/api/*`, inclusive backup, exportação e downloads de anexos, exigem sessão válida.
+
+Defina a variável no ambiente do serviço (por exemplo, em um arquivo de ambiente com permissões restritas); não coloque a senha no repositório, no histórico de comandos compartilhado ou em URLs. O `./run.sh` continua sendo um launcher de desenvolvimento local; para publicar, use o binário integrado atrás do proxy HTTPS.
+
 ## O que já funciona
 
 - Criar notas na raiz ou como filhas de outra nota.
@@ -82,7 +102,10 @@ A aplicação integrada fica em `http://127.0.0.1:8080`.
 
 | Método | Endpoint | Uso |
 |---|---|---|
-| GET | `/api/health` | Estado do servidor e banco |
+| GET | `/api/health` | Estado do servidor e banco (público) |
+| GET | `/api/auth/status` | Estado da autenticação e sessão atual |
+| POST | `/api/auth/login` | Entrar com a senha configurada |
+| POST | `/api/auth/logout` | Encerrar a sessão atual |
 | GET | `/api/tree` | Nós da raiz |
 | GET | `/api/tree?parentId=<id>` | Filhos diretos de uma nota |
 | GET | `/api/trash` | Listar notas excluídas logicamente |
@@ -171,7 +194,7 @@ Use os caminhos efetivos exibidos no log de inicialização: database e blob_dir
 2. **A hierarquia precisa ser um DAG, não uma árvore estrita.** O backend bloqueia autorreferência e ciclos.
 3. **SQLite é a fonte da verdade.** Não há uma cópia integral da base em memória.
 4. **A árvore é carregada sob demanda.** A primeira consulta retorna somente filhos diretos; expandir um item faz outra consulta.
-5. **Sem autenticação na primeira versão.** O servidor escuta apenas em `127.0.0.1`. Não o exponha à rede antes de implementar autenticação e proteção de acesso.
+5. **Autenticação de senha única para acesso remoto.** O listener padrão continua local; endereços não locais exigem `NOTES_AUTH_PASSWORD`. Para acesso pela web, use HTTPS por proxy reverso e mantenha o backend fora da exposição direta.
 6. **Conteúdo rico usa ProseMirror JSON v1.** Notas antigas permanecem em texto simples; a API armazena o documento e mantém uma projeção textual para pesquisa. A interface usa TipTap em notas de texto e CodeMirror em notas de código. O formato de armazenamento das notas de código continua sendo texto simples. Consulte [docs/DOCUMENT-FORMAT.md](docs/DOCUMENT-FORMAT.md) para a especificação e o contrato HTTP.
 
 ## Estrutura
@@ -195,4 +218,4 @@ docs/
 
 ## Limitações deliberadas desta primeira fundação
 
-Ainda não há histórico de versões, importador do Trilium, importador da exportação JSON, autenticação, sincronização, criptografia, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+Ainda não há histórico de versões, importador do Trilium, importador da exportação JSON, sincronização, criptografia em repouso, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.

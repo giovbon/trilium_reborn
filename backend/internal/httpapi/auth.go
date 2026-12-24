@@ -194,7 +194,44 @@ func (a *authManager) revokeSession(r *http.Request) {
 			a.mu.Unlock()
 		}
 	}
+}
 
+func (a *authManager) refreshSession(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return
+	}
+	rawToken, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || len(rawToken) != 32 {
+		return
+	}
+	tokenHash := sha256.Sum256(rawToken)
+	now := time.Now()
+
+	a.mu.Lock()
+	expiresAt, exists := a.sessions[tokenHash]
+	if exists && now.Before(expiresAt) {
+		a.sessions[tokenHash] = now.Add(sessionLifetime)
+	} else {
+		exists = false
+		if expiresAt, exists = a.sessions[tokenHash]; exists && !now.Before(expiresAt) {
+			delete(a.sessions, tokenHash)
+		}
+	}
+	a.mu.Unlock()
+	if !exists {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    cookie.Value,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   requestIsHTTPS(r),
+		SameSite: http.SameSiteStrictMode,
+		Expires:  now.Add(sessionLifetime),
+		MaxAge:   int(sessionLifetime.Seconds()),
+	})
 }
 
 func (a *authManager) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +266,7 @@ func (a *authManager) middleware(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "csrf_rejected", "Request origin is not allowed")
 			return
 		}
+		a.refreshSession(w, r)
 		next.ServeHTTP(w, r)
 	})
 }

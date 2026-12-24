@@ -49,7 +49,7 @@ Os recursos abaixo não devem ser implementados neste projeto, salvo se o usuár
 - [x] Virtualização da árvore em uma lista única de linhas visíveis, com paginação incremental por conjunto de irmãos.
 - [x] Drag and drop para mover ramificações e controles para reordenar irmãos.
 - [ ] Atalhos de teclado.
-- [ ] Autenticação antes de qualquer exposição à rede.
+- [x] Autenticação por senha única, cookie de sessão, proteção CSRF, rate limit e bloqueio de listener não local sem senha.
 - [ ] Sincronização somente se houver necessidade real.
 
 O procedimento e as limitações dos benchmarks estão em PERFORMANCE.md.
