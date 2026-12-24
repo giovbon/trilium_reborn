@@ -212,7 +212,7 @@ mkdir -p "$RUN_DIR" "$DATA_DIR" "$(dirname -- "$DB_PATH")"
 # Persist a private local password for the dev server and Docker Compose.
 # .run/ is ignored by Git and excluded from Docker build contexts.
 configure_local_auth() {
-  local stored_key="" stored_password="" password_bytes=""
+  local stored_key="" stored_password="" password_bytes="" newline_count=""
 
   if [[ -z "${NOTES_AUTH_PASSWORD:-}" && -s "$AUTH_ENV_FILE" ]]; then
     chmod 600 "$AUTH_ENV_FILE"
@@ -222,18 +222,17 @@ configure_local_auth() {
   fi
 
   if [[ -z "${NOTES_AUTH_PASSWORD:-}" ]]; then
-    NOTES_AUTH_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
+    NOTES_AUTH_PASSWORD="$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')"
     [[ "$NOTES_AUTH_PASSWORD" =~ ^[a-f0-9]{64}$ ]] || fail "Não foi possível gerar a senha local."
     log "Senha inicial gerada e salva em $AUTH_ENV_FILE."
   fi
 
-  case "$NOTES_AUTH_PASSWORD" in
-    *$'\\x0a'*|*$'\\x0d'*) fail "NOTES_AUTH_PASSWORD não pode conter quebras de linha." ;;
-  esac
+  newline_count="$(printf '%s' "$NOTES_AUTH_PASSWORD" | wc -l | tr -d ' ')"
+  (( newline_count == 0 )) || fail "NOTES_AUTH_PASSWORD não pode conter quebras de linha."
   password_bytes="$(LC_ALL=C printf '%s' "$NOTES_AUTH_PASSWORD" | wc -c | tr -d ' ')"
   (( password_bytes >= 12 && password_bytes <= 1024 )) || fail "NOTES_AUTH_PASSWORD deve conter de 12 a 1.024 bytes."
 
-  (umask 077; printf 'NOTES_AUTH_PASSWORD=%s\\n' "$NOTES_AUTH_PASSWORD" > "$AUTH_ENV_FILE")
+  (umask 077; printf 'NOTES_AUTH_PASSWORD=%s' "$NOTES_AUTH_PASSWORD" > "$AUTH_ENV_FILE"; echo >> "$AUTH_ENV_FILE")
   chmod 600 "$AUTH_ENV_FILE"
   export NOTES_AUTH_PASSWORD
 }
