@@ -1334,8 +1334,8 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
+                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>
                 </article>
-                <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>
               </Show>
             }>
               {(attachment) => (
