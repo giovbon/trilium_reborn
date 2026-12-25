@@ -789,6 +789,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     setMessage("");
     try {
       const moved = await api.moveAttachment(item.id, parentId);
+      setChildOrderRevision((revision) => revision + 1);
       setAttachmentsByParent((current) => {
         const next: Record<string, Attachment[]> = {};
         for (const [key, items] of Object.entries(current)) {
@@ -909,6 +910,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     setAttachmentBusy(true);
     try {
       const created = await api.uploadAttachment(current.id, file);
+      setChildOrderRevision((revision) => revision + 1);
       setAttachmentsByParent((currentMap) => ({
         ...currentMap,
         [treeKey(current.id)]: [...(currentMap[treeKey(current.id)] ?? []), created],
@@ -928,6 +930,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     if (!window.confirm(`Excluir o anexo "${item.fileName}"?`)) return;
     try {
       await api.deleteAttachment(item.id);
+      setChildOrderRevision((revision) => revision + 1);
       setAttachmentsByParent((currentMap) => {
         const next: Record<string, Attachment[]> = {};
         for (const [key, items] of Object.entries(currentMap)) {
@@ -1337,7 +1340,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={childViewKey()} keyed>{(key) => <Show when={key.id} keyed>{(id) => <ChildNotes id={id} onOpen={(child) => void openNote(child)} />}</Show>}</Show>
+                  <Show when={childViewKey()} keyed>{(key) => <Show when={key.id}>{(id) => <ChildNotes id={id()} onOpen={(child) => void openNote(child)} />}</Show>}</Show>
                 </article>
               </Show>
             }>
