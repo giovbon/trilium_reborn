@@ -66,7 +66,6 @@ export default function RichTextEditor(props: Props) {
   const [editor, setEditor] = createSignal<Editor | null>(null);
   const [selectionVersion, setSelectionVersion] = createSignal(0);
   const [editorFocused, setEditorFocused] = createSignal(false);
-  const [imageUploading, setImageUploading] = createSignal(false);
   const [viewportTick, setViewportTick] = createSignal(0);
 
   const [suggestOpen, setSuggestOpen] = createSignal(false);
@@ -172,7 +171,8 @@ export default function RichTextEditor(props: Props) {
 
   function chooseSlashCommand() {
     const instance = editor();
-    if (!instance || !slashImageAvailable()) return;
+    if (!instance) return;
+    if (!slashImageAvailable()) { closeSuggestions(); return; }
     const from = suggestStart();
     const to = instance.state.selection.from;
     closeSuggestions();
@@ -245,14 +245,13 @@ export default function RichTextEditor(props: Props) {
     const targetEditor = editor();
     const targetNoteId = props.noteId;
     if (!targetEditor) return;
-    setImageUploading(true);
     try {
       const uploaded = await api.uploadInlineImage(targetNoteId, file);
       if (props.noteId !== targetNoteId || editor() !== targetEditor) return;
       targetEditor.chain().focus().insertContent({ type: "image", attrs: { attachmentId: uploaded.id, alt: file.name } }).run();
     } catch (error) {
       props.onError?.(error instanceof Error ? error.message : "Não foi possível inserir a imagem.");
-    } finally { setImageUploading(false); }
+    }
   }
   function chooseInlineImage() { imageInput?.click(); }
 
@@ -527,7 +526,7 @@ export default function RichTextEditor(props: Props) {
           ref={suggestionElement}
           class="suggestion-popup"
           role="listbox"
-          aria-label="Sugestões de notas para link"
+          aria-label="Comandos e sugestões de notas"
           style={{ top: `${suggestPosition().top}px`, left: `${suggestPosition().left}px` }}
         >
           <div class="suggestion-header">
