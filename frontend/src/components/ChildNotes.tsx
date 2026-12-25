@@ -2,7 +2,7 @@ import { createSignal, onSettled, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem, type Attachment } from "../api";
 
 export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
-  const [view, setView] = createSignal<NoteView>("list");
+  const [view, setView] = createSignal<NoteView>("grid");
   const [items, setItems] = createSignal<TreeItem[]>([]);
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
   const [total, setTotal] = createSignal(0);
@@ -49,7 +49,7 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
       <span>Notas filhas <small>({total()})</small></span>
       <Show when={ready()}>
         <div class="child-view-switch" role="group" aria-label="Visualização das notas filhas">
-          <For each={[["list","Lista"],["grid","Grade"],["compact","Compacta"]] as const}>{([value,label]) =>
+          <For each={[["list","Lista"],["grid","Grade"]] as const}>{([value,label]) =>
             <button type="button" class={view() === value ? "button button-ghost active" : "button button-ghost"} aria-pressed={view() === value ? "true" : "false"} disabled={saving()} onClick={() => void changeView(value)}>{label}</button>
           }</For>
         </div>

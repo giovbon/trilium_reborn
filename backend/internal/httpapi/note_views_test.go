@@ -19,13 +19,13 @@ func TestPersistentNoteViews(t *testing.T) {
   var v noteView
   if res.Code!=200 || json.Unmarshal(res.Body.Bytes(),&v)!=nil || v.View!=want { t.Fatalf("GET %s: %d %s",p,res.Code,res.Body.String()) }
  }
- check(path,"list")
- for _,v:=range []string{"list","grid","compact","list"} {
+ check(path,"grid")
+ for _,v:=range []string{"list","grid","list"} {
   res:=doJSONRequest(t,h,http.MethodPut,path,map[string]string{"view":v})
   if res.Code!=200 { t.Fatalf("PUT: %d %s",res.Code,res.Body.String()) }
   check(path,v)
  }
- check("/api/notes/"+b.ID+"/view","list")
+ check("/api/notes/"+b.ID+"/view","grid")
  res:=doJSONRequest(t,h,http.MethodPut,path,map[string]string{"view":"invalid"})
  if res.Code!=400 { t.Fatalf("invalid view: %d",res.Code) }
  check(path,"list")
