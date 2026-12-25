@@ -58,6 +58,7 @@ func newServerHandler(db *sql.DB, static fs.FS, blobDir string, auth *authManage
 	}
 	s := &Server{db: db, static: static, mux: http.NewServeMux(), blobDir: blobDir, auth: auth}
 	s.routes()
+	go s.runInlineImageCleanupLoop()
 	var handler http.Handler = s.mux
 	if auth != nil {
 		handler = auth.middleware(handler)

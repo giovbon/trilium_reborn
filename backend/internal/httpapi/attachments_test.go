@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/notes-core/backend/internal/database"
 )
@@ -372,4 +373,55 @@ func TestInlineImageIsStoredButNotListedAsRegularAttachment(t *testing.T) {
 	if res.Code != http.StatusOK { t.Fatalf("inline image download status=%d body=%s", res.Code, res.Body.String()) }
 	if !strings.HasPrefix(res.Header().Get("Content-Disposition"), "inline") { t.Fatalf("disposition=%q, want inline", res.Header().Get("Content-Disposition")) }
 	if res.Header().Get("Content-Type") != "image/png" { t.Fatalf("content type=%q", res.Header().Get("Content-Type")) }
+}
+
+
+func TestInlineImageGarbageCollectionKeepsReferencedAndRemovesUnused(t *testing.T) {
+	root := t.TempDir()
+	db, err := database.Open(filepath.Join(root, "notes.db"))
+	if err != nil { t.Fatalf("open database: %v", err) }
+	defer db.Close()
+	blobDir := filepath.Join(root, "blobs")
+	handler := NewWithBlobDir(db, nil, blobDir)
+	note := createTestNote(t, handler, "Image note", nil)
+	upload := func(name string, marker byte) Attachment {
+		content := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, marker}
+		response := uploadInlineImageForTest(t, handler, note.ID, name, content)
+		if response.Code != http.StatusCreated { t.Fatalf("upload %s: status=%d body=%s", name, response.Code, response.Body.String()) }
+		var item Attachment
+		if err := json.Unmarshal(response.Body.Bytes(), &item); err != nil { t.Fatal(err) }
+		return item
+	}
+	used := upload("used.png", 1)
+	unused := upload("unused.png", 2)
+	document := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"image","attrs":{"attachmentId":"` + used.ID + `","alt":"used.png"}}]}]}`
+	if _, err := db.Exec(`UPDATE notes SET document_json = ? WHERE id = ?`, document, note.ID); err != nil { t.Fatal(err) }
+	removed, err := cleanupUnreferencedInlineImages(context.Background(), db, blobDir, time.Now().Add(time.Hour))
+	if err != nil { t.Fatalf("cleanup: %v", err) }
+	if removed != 1 { t.Fatalf("removed=%d, want 1", removed) }
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM note_attachments WHERE id = ?`, used.ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("referenced image count=%d err=%v, want 1", count, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM note_attachments WHERE id = ?`, unused.ID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unused image count=%d err=%v, want 0", count, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM blobs WHERE sha256 = ?`, unused.SHA256).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("unused blob metadata count=%d err=%v, want 0", count, err)
+	}
+}
+
+func TestInlineImageGarbageCollectionFailsClosedOnInvalidDocument(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil { t.Fatal(err) }
+	defer db.Close()
+	blobDir := filepath.Join(t.TempDir(), "blobs")
+	handler := NewWithBlobDir(db, nil, blobDir)
+	note := createTestNote(t, handler, "Malformed", nil)
+	upload := uploadInlineImageForTest(t, handler, note.ID, "image.png", []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 3})
+	if upload.Code != http.StatusCreated { t.Fatalf("upload status=%d", upload.Code) }
+	if _, err := db.Exec(`UPDATE notes SET document_json = ? WHERE id = ?`, "{invalid", note.ID); err != nil { t.Fatal(err) }
+	removed, err := cleanupUnreferencedInlineImages(context.Background(), db, blobDir, time.Now().Add(time.Hour))
+	if err == nil { t.Fatal("expected malformed document to stop cleanup") }
+	if removed != 0 { t.Fatalf("removed=%d, want 0", removed) }
 }

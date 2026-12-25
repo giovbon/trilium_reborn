@@ -56,7 +56,7 @@ function toDocument(document: ProseMirrorDocument | null | undefined, text: stri
   };
 }
 
-type SuggestMode = "trigger" | "wrap";
+type SuggestMode = "trigger" | "wrap" | "slash";
 
 export default function RichTextEditor(props: Props) {
   let editorElement: HTMLDivElement | undefined;
@@ -139,23 +139,55 @@ export default function RichTextEditor(props: Props) {
       return;
     }
     const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
-    const match = before.match(/\[\[([^\[\]\n]*)$/);
-    if (!match) {
+    const linkMatch = before.match(/\[\[([^\[\]\n]*)$/);
+    const slashMatch = before.match(/(?:^|\s)\/([a-z]*)$/i);
+    if (!linkMatch && !slashMatch) {
       if (suggestOpen()) closeSuggestions();
       return;
     }
-    const start = state.selection.from - match[0].length;
-    const query = match[1];
-    const changed = !suggestOpen() || suggestMode() !== "trigger" || suggestQuery() !== query || suggestStart() !== start;
-    setSuggestMode("trigger");
+    const mode: SuggestMode = linkMatch ? "trigger" : "slash";
+    const match = linkMatch ?? slashMatch!;
+    const start = state.selection.from - match[0].length + (mode === "slash" ? match[0].lastIndexOf("/") : 0);
+    const query = linkMatch ? linkMatch[1] : slashMatch![1];
+    const changed = !suggestOpen() || suggestMode() !== mode || suggestQuery() !== query || suggestStart() !== start;
+    setSuggestMode(mode);
     setSuggestOpen(true);
     setSuggestStart(start);
     if (changed) {
       setSuggestQuery(query);
       setSuggestIndex(0);
-      loadSuggestions(query);
+      if (mode === "trigger") loadSuggestions(query);
+      else {
+        window.clearTimeout(suggestTimer);
+        setSuggestItems([]);
+        setSuggestLoading(false);
+      }
     }
     positionSuggestion(instance, start);
+  }
+
+  function slashImageAvailable() {
+    return suggestQuery().length === 0 || "image".startsWith(suggestQuery().toLowerCase());
+  }
+
+  function chooseSlashCommand() {
+    const instance = editor();
+    if (!instance || !slashImageAvailable()) return;
+    const from = suggestStart();
+    const to = instance.state.selection.from;
+    closeSuggestions();
+    instance.view.dispatch(instance.state.tr.delete(from, to));
+    instance.commands.focus();
+    chooseInlineImage();
+  }
+
+  function chooseCurrentSuggestion() {
+    if (suggestMode() === "slash") chooseSlashCommand();
+    else {
+      const item = suggestItems()[suggestIndex()];
+      if (item) chooseSuggestion(item);
+      else closeSuggestions();
+    }
   }
 
   function chooseSuggestion(item: NoteSuggestion) {
@@ -266,15 +298,15 @@ export default function RichTextEditor(props: Props) {
         },
         handleKeyDown: (_view, event) => {
           if (!suggestOpen()) return false;
-          const items = suggestItems();
+          const itemCount = suggestMode() === "slash" ? (slashImageAvailable() ? 1 : 0) : suggestItems().length;
           if (event.key === "ArrowDown") {
             event.preventDefault();
-            if (items.length > 0) setSuggestIndex((index) => (index + 1) % items.length);
+            if (itemCount > 0) setSuggestIndex((index) => (index + 1) % itemCount);
             return true;
           }
           if (event.key === "ArrowUp") {
             event.preventDefault();
-            if (items.length > 0) setSuggestIndex((index) => (index - 1 + items.length) % items.length);
+            if (itemCount > 0) setSuggestIndex((index) => (index - 1 + itemCount) % itemCount);
             return true;
           }
           if (event.key === "Escape") {
@@ -284,9 +316,7 @@ export default function RichTextEditor(props: Props) {
           }
           if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
-            const item = items[suggestIndex()];
-            if (item) chooseSuggestion(item);
-            else closeSuggestions();
+            chooseCurrentSuggestion();
             return true;
           }
           if (suggestMode() === "wrap" && !["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
@@ -447,16 +477,11 @@ export default function RichTextEditor(props: Props) {
 
   return (
     <section class="rich-editor" aria-label="Editor de texto rico">
-      <div class="rich-editor-actions">
-        <button type="button" class="button button-ghost" disabled={imageUploading()} title="Enviar uma imagem e inseri-la no conteúdo" onMouseDown={keepSelection} onClick={chooseInlineImage}>
-          <Icon name="image" size={14} /><span>{imageUploading() ? "Enviando imagem…" : "Inserir imagem"}</span>
-        </button>
-        <input ref={imageInput} class="visually-hidden-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" onChange={(event) => {
-          const input = event.currentTarget; const file = input.files?.[0];
-          if (file) void uploadAndInsertImage(file);
-          input.value = "";
-        }} />
-      </div>
+      <input ref={imageInput} class="visually-hidden-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" onChange={(event) => {
+        const input = event.currentTarget; const file = input.files?.[0];
+        if (file) void uploadAndInsertImage(file);
+        input.value = "";
+      }} />
       <Show when={inlineToolbarVisible()}>
         <div
           class="inline-toolbar"
@@ -506,31 +531,41 @@ export default function RichTextEditor(props: Props) {
           style={{ top: `${suggestPosition().top}px`, left: `${suggestPosition().left}px` }}
         >
           <div class="suggestion-header">
-            <span>Link para nota</span>
-            <span class="suggestion-query">[[{suggestQuery()}</span>
+            <span>{suggestMode() === "slash" ? "Comandos" : "Link para nota"}</span>
+            <span class="suggestion-query">{suggestMode() === "slash" ? "/" + suggestQuery() : "[[" + suggestQuery()}</span>
           </div>
-          <Show when={suggestItems().length > 0} fallback={
-            <div class="suggestion-empty">{suggestLoading() ? "Buscando notas…" : "Nenhuma nota encontrada"}</div>
+          <Show when={suggestMode() === "slash"} fallback={
+            <Show when={suggestItems().length > 0} fallback={
+              <div class="suggestion-empty">{suggestLoading() ? "Buscando notas…" : "Nenhuma nota encontrada"}</div>
+            }>
+              <ul class="suggestion-list">
+                <For each={suggestItems()}>
+                  {(item, index) => (
+                    <li role="option" aria-selected={suggestIndex() === index() ? "true" : "false"}>
+                      <button type="button" class={suggestIndex() === index() ? "suggestion-item active" : "suggestion-item"}
+                        onMouseDown={keepSelection} onMouseEnter={() => setSuggestIndex(index())} onClick={() => chooseSuggestion(item)}>
+                        <Icon name={item.type === "code" ? "code" : "file-text"} size={14} />
+                        <span class="suggestion-title">{item.title}</span>
+                        <Show when={item.type === "code"}><span class="suggestion-kind">código</span></Show>
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
           }>
-            <ul class="suggestion-list">
-              <For each={suggestItems()}>
-                {(item, index) => (
-                  <li role="option" aria-selected={suggestIndex() === index() ? "true" : "false"}>
-                    <button
-                      type="button"
-                      class={suggestIndex() === index() ? "suggestion-item active" : "suggestion-item"}
-                      onMouseDown={keepSelection}
-                      onMouseEnter={() => setSuggestIndex(index())}
-                      onClick={() => chooseSuggestion(item)}
-                    >
-                      <Icon name={item.type === "code" ? "code" : "file-text"} size={14} />
-                      <span class="suggestion-title">{item.title}</span>
-                      <Show when={item.type === "code"}><span class="suggestion-kind">código</span></Show>
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
+            <Show when={slashImageAvailable()} fallback={<div class="suggestion-empty">Nenhum comando encontrado</div>}>
+              <ul class="suggestion-list">
+                <li role="option" aria-selected={suggestIndex() === 0 ? "true" : "false"}>
+                  <button type="button" class={suggestIndex() === 0 ? "suggestion-item active" : "suggestion-item"}
+                    onMouseDown={keepSelection} onMouseEnter={() => setSuggestIndex(0)} onClick={chooseSlashCommand}>
+                    <Icon name="image" size={14} />
+                    <span class="suggestion-title">Inserir imagem</span>
+                    <span class="suggestion-kind">arquivo</span>
+                  </button>
+                </li>
+              </ul>
+            </Show>
           </Show>
           <div class="suggestion-footer">↑↓ navegar · Enter inserir · Esc fechar</div>
         </div>

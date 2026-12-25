@@ -254,3 +254,10 @@ docs/
 ## Limitações deliberadas desta primeira fundação
 
 Ainda não há histórico de versões, importador do Trilium, importador da exportação JSON, sincronização, criptografia em repouso, scripts, templates ou colaboração. Essas funcionalidades devem ser adicionadas depois de estabilizar o modelo de dados e os testes.
+
+
+## Imagens em notas
+
+Em notas de texto, digite `/` para abrir o menu de comandos e escolha **Inserir imagem** (também é possível digitar `/image`). A imagem é armazenada como anexo interno e inserida no conteúdo da nota; ela não aparece como arquivo separado na árvore. Colar ou arrastar uma imagem para o editor também a insere no texto.
+
+O backend executa uma coleta de imagens inline sem referência na inicialização e diariamente. Somente uploads com mais de 24 horas são candidatos, e a rotina verifica os documentos de todas as notas (inclusive as enviadas à lixeira) antes de apagar. O prazo protege imagens recém-enviadas enquanto o editor ainda persiste o documento. Blobs compartilhados por qualquer outro anexo são preservados.
