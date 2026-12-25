@@ -82,7 +82,7 @@ func (s *Server) listAttachmentsForParent(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var total int64
-	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM note_attachments WHERE parent_id IS ?`, nullableAttachmentParent(parentID)).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM note_attachments WHERE parent_id IS ? AND is_inline = 0`, nullableAttachmentParent(parentID)).Scan(&total); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not count attachments")
 		return
 	}
@@ -90,7 +90,7 @@ func (s *Server) listAttachmentsForParent(w http.ResponseWriter, r *http.Request
 		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
 		FROM note_attachments a
 		JOIN blobs b ON b.sha256 = a.blob_sha256
-		WHERE a.parent_id IS ?
+		WHERE a.parent_id IS ? AND a.is_inline = 0
 		ORDER BY a.created_at, a.id
 		LIMIT ? OFFSET ?
 	`, nullableAttachmentParent(parentID), page.Limit, page.Offset)
@@ -135,6 +135,12 @@ func (s *Server) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 	if r.MultipartForm != nil {
 		defer r.MultipartForm.RemoveAll()
 	}
+	usage := strings.TrimSpace(r.FormValue("usage"))
+	if usage != "" && usage != "inline" {
+		writeError(w, http.StatusBadRequest, "invalid_attachment_usage", "usage must be inline when provided")
+		return
+	}
+	isInline := usage == "inline"
 	files := r.MultipartForm.File["file"]
 	if len(files) != 1 {
 		writeError(w, http.StatusBadRequest, "invalid_attachment", "Exactly one file field named 'file' is required")
@@ -242,6 +248,10 @@ func (s *Server) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 	n, _ := probeFile.Read(probe)
 	probeFile.Close()
 	mediaType := http.DetectContentType(probe[:n])
+	if isInline && mediaType != "image/png" && mediaType != "image/jpeg" && mediaType != "image/gif" && mediaType != "image/webp" {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_inline_image", "Inline images must be PNG, JPEG, GIF or WebP")
+		return
+	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.ExecContext(r.Context(), `
@@ -261,8 +271,8 @@ func (s *Server) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.ExecContext(r.Context(), `
-		INSERT INTO note_attachments(id, note_id, parent_id, blob_sha256, file_name, created_at) VALUES(?, ?, ?, ?, ?, ?)
-	`, id, noteID, noteID, hashHex, fileName, now); err != nil {
+		INSERT INTO note_attachments(id, note_id, parent_id, blob_sha256, file_name, created_at, is_inline) VALUES(?, ?, ?, ?, ?, ?, ?)
+	`, id, noteID, noteID, hashHex, fileName, now, isInline); err != nil {
 		writeError(w, http.StatusInternalServerError, "database_error", "Could not attach file to note")
 		return
 	}
@@ -374,15 +384,16 @@ func (s *Server) moveAttachment(w http.ResponseWriter, r *http.Request) {
 func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
 	var item Attachment
 	var parent sql.NullString
+	var isInline bool
 	err := s.db.QueryRowContext(r.Context(), `
-		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at
+		SELECT a.id, a.note_id, a.parent_id, a.blob_sha256, a.file_name, b.media_type, b.size, a.created_at, a.is_inline
 		FROM note_attachments a
 		JOIN blobs b ON b.sha256 = a.blob_sha256
 		LEFT JOIN notes p ON p.id = a.parent_id
 		WHERE a.id = ? AND (a.parent_id IS NULL OR (p.id IS NOT NULL AND p.is_deleted = 0))
 	`, r.PathValue("id")).Scan(
 		&item.ID, &item.NoteID, &parent, &item.SHA256, &item.FileName,
-		&item.MediaType, &item.Size, &item.CreatedAt,
+		&item.MediaType, &item.Size, &item.CreatedAt, &isInline,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "attachment_not_found", "Attachment not found")
@@ -413,7 +424,7 @@ func (s *Server) downloadAttachment(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 	var disposition string
 	inline := r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("inline") == "true"
-	if inline && item.MediaType == "application/pdf" {
+	if (inline && item.MediaType == "application/pdf") || (inline && isInline && strings.HasPrefix(item.MediaType, "image/")) {
 		disposition = mime.FormatMediaType("inline", map[string]string{"filename": item.FileName})
 		if disposition == "" {
 			disposition = "inline"

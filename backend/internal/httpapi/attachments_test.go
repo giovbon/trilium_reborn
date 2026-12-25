@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"example.com/notes-core/backend/internal/database"
@@ -333,4 +334,42 @@ func TestAttachmentListAndDownloadHideDeletedNotes(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM note_attachments WHERE id = ?`, item.ID).Scan(&retained); err != nil || retained != 1 {
 		t.Fatalf("retained attachment count = %d, err = %v; want 1", retained, err)
 	}
+}
+
+
+func uploadInlineImageForTest(t *testing.T, handler http.Handler, noteID, fileName string, content []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", fileName)
+	if err != nil { t.Fatalf("create multipart file: %v", err) }
+	if _, err := part.Write(content); err != nil { t.Fatalf("write multipart file: %v", err) }
+	if err := writer.WriteField("usage", "inline"); err != nil { t.Fatalf("write usage: %v", err) }
+	if err := writer.Close(); err != nil { t.Fatalf("close multipart writer: %v", err) }
+	request := httptest.NewRequest(http.MethodPost, "/api/notes/"+noteID+"/attachments", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response := httptest.NewRecorder(); handler.ServeHTTP(response, request); return response
+}
+
+func TestInlineImageIsStoredButNotListedAsRegularAttachment(t *testing.T) {
+	root := t.TempDir()
+	db, err := database.Open(filepath.Join(root, "notes.db"))
+	if err != nil { t.Fatalf("open database: %v", err) }
+	defer db.Close()
+	handler := NewWithBlobDir(db, nil, filepath.Join(root, "blobs"))
+	note := createTestNote(t, handler, "Image note", nil)
+	png := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0}
+	upload := uploadInlineImageForTest(t, handler, note.ID, "diagram.png", png)
+	if upload.Code != http.StatusCreated { t.Fatalf("inline upload status=%d body=%s", upload.Code, upload.Body.String()) }
+	var item Attachment
+	if err := json.Unmarshal(upload.Body.Bytes(), &item); err != nil { t.Fatal(err) }
+	listReq := httptest.NewRequest(http.MethodGet, "/api/notes/"+note.ID+"/attachments", nil)
+	listRes := httptest.NewRecorder(); handler.ServeHTTP(listRes, listReq)
+	listed := decodeAttachmentList(t, listRes)
+	if len(listed) != 0 { t.Fatalf("inline image leaked into regular attachments: %#v", listed) }
+	req := httptest.NewRequest(http.MethodGet, "/api/attachments/"+item.ID+"/download?inline=1", nil)
+	res := httptest.NewRecorder(); handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK { t.Fatalf("inline image download status=%d body=%s", res.Code, res.Body.String()) }
+	if !strings.HasPrefix(res.Header().Get("Content-Disposition"), "inline") { t.Fatalf("disposition=%q, want inline", res.Header().Get("Content-Disposition")) }
+	if res.Header().Get("Content-Type") != "image/png" { t.Fatalf("content type=%q", res.Header().Get("Content-Type")) }
 }

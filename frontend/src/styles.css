@@ -1332,3 +1332,9 @@ kbd {
 .tree-reorder-button:disabled { opacity:.3; cursor:default; }
 @media (hover:none) { .tree-reorder { opacity:1; pointer-events:auto; } }
 
+
+
+/* Inline images in rich-text notes */
+.rich-editor-actions { display:flex; align-items:center; gap:8px; margin: 0 0 12px; }
+.tiptap-content img.note-inline-image { display:inline-block; max-width:min(100%, 760px); max-height:720px; height:auto; object-fit:contain; border-radius:8px; vertical-align:middle; cursor:pointer; }
+.tiptap-content img.note-inline-image.ProseMirror-selectednode { outline:2px solid var(--accent); outline-offset:3px; }

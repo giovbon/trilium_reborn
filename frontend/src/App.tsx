@@ -1343,6 +1343,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       document={richDocument()}
                       text={content()}
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
+                      onError={(error) => setMessage(error)}
                     />
                   </Show>
                   <Show when={note()?.id ? `${note()!.id}:${childOrderRevision()}` : undefined} keyed>{(key) => <ChildNotes id={key.slice(0, key.lastIndexOf(":"))} titleOverrides={titleOverrides} onOpen={(child) => void openNote(child)} />}</Show>

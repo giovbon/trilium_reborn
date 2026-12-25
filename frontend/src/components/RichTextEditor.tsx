@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import { Editor, Mark, mergeAttributes } from "@tiptap/core";
+import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { api, type NoteSuggestion, type ProseMirrorDocument } from "../api";
 import { Icon } from "./Icons";
@@ -10,6 +10,7 @@ interface Props {
   text: string;
   onChange: (document: ProseMirrorDocument) => void;
   onOpenNote: (id: string) => void;
+  onError?: (message: string) => void;
 }
 
 const InternalLink = Mark.create({
@@ -22,6 +23,25 @@ const InternalLink = Mark.create({
   parseHTML() { return [{ tag: "span[data-note-id]" }]; },
   renderHTML({ HTMLAttributes }) {
     return ["span", mergeAttributes(HTMLAttributes, { class: "internal-note-link", title: "Clique para abrir a nota" }), 0];
+  },
+});
+
+
+const InlineImage = Node.create({
+  name: "image", inline: true, group: "inline", atom: true, draggable: true,
+  addAttributes() {
+    return {
+      attachmentId: { default: null, parseHTML: (element) => element.getAttribute("data-attachment-id") },
+      alt: { default: null }, title: { default: null },
+    };
+  },
+  parseHTML() { return [{ tag: "img[data-attachment-id]" }]; },
+  renderHTML({ HTMLAttributes }) {
+    const attachmentId = String(HTMLAttributes.attachmentId ?? "");
+    return ["img", mergeAttributes(HTMLAttributes, {
+      src: api.attachmentPreviewUrl(attachmentId), "data-attachment-id": attachmentId,
+      class: "note-inline-image", loading: "lazy",
+    })];
   },
 });
 
@@ -41,10 +61,12 @@ type SuggestMode = "trigger" | "wrap";
 export default function RichTextEditor(props: Props) {
   let editorElement: HTMLDivElement | undefined;
   let suggestionElement: HTMLDivElement | undefined;
+  let imageInput: HTMLInputElement | undefined;
   let lastNoteId: string | undefined;
   const [editor, setEditor] = createSignal<Editor | null>(null);
   const [selectionVersion, setSelectionVersion] = createSignal(0);
   const [editorFocused, setEditorFocused] = createSignal(false);
+  const [imageUploading, setImageUploading] = createSignal(false);
   const [viewportTick, setViewportTick] = createSignal(0);
 
   const [suggestOpen, setSuggestOpen] = createSignal(false);
@@ -185,12 +207,30 @@ export default function RichTextEditor(props: Props) {
     syncTriggerSuggestion(instance);
   }
 
+
+  async function uploadAndInsertImage(file: File) {
+    if (!file.type.startsWith("image/")) { props.onError?.("Selecione um arquivo de imagem."); return; }
+    const targetEditor = editor();
+    const targetNoteId = props.noteId;
+    if (!targetEditor) return;
+    setImageUploading(true);
+    try {
+      const uploaded = await api.uploadInlineImage(targetNoteId, file);
+      if (props.noteId !== targetNoteId || editor() !== targetEditor) return;
+      targetEditor.chain().focus().insertContent({ type: "image", attrs: { attachmentId: uploaded.id, alt: file.name } }).run();
+    } catch (error) {
+      props.onError?.(error instanceof Error ? error.message : "Não foi possível inserir a imagem.");
+    } finally { setImageUploading(false); }
+  }
+  function chooseInlineImage() { imageInput?.click(); }
+
   onSettled(() => {
     if (!editorElement) return;
     const instance = new Editor({
       element: editorElement,
       extensions: [
         InternalLink,
+        InlineImage,
         StarterKit.configure({
           // Keep the editor output inside the backend's v1 document schema.
           link: false,
@@ -202,6 +242,8 @@ export default function RichTextEditor(props: Props) {
         // Clipboard HTML is not imported into the document. Paste plain text
         // as paragraphs, retaining line breaks without importing markup.
         handlePaste: (view, event) => {
+          const imageFile = Array.from(event.clipboardData?.files ?? []).find((file) => file.type.startsWith("image/"));
+          if (imageFile) { event.preventDefault(); void uploadAndInsertImage(imageFile); return true; }
           event.preventDefault();
           const text = event.clipboardData?.getData("text/plain");
           if (!text) return true;
@@ -218,6 +260,8 @@ export default function RichTextEditor(props: Props) {
         // Do not import external HTML or files by dropping them into the editor.
         handleDrop: (_view, event) => {
           event.preventDefault();
+          const imageFile = Array.from(event.dataTransfer?.files ?? []).find((file) => file.type.startsWith("image/"));
+          if (imageFile) void uploadAndInsertImage(imageFile);
           return true;
         },
         handleKeyDown: (_view, event) => {
@@ -403,6 +447,16 @@ export default function RichTextEditor(props: Props) {
 
   return (
     <section class="rich-editor" aria-label="Editor de texto rico">
+      <div class="rich-editor-actions">
+        <button type="button" class="button button-ghost" disabled={imageUploading()} title="Enviar uma imagem e inseri-la no conteúdo" onMouseDown={keepSelection} onClick={chooseInlineImage}>
+          <Icon name="image" size={14} /><span>{imageUploading() ? "Enviando imagem…" : "Inserir imagem"}</span>
+        </button>
+        <input ref={imageInput} class="visually-hidden-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" onChange={(event) => {
+          const input = event.currentTarget; const file = input.files?.[0];
+          if (file) void uploadAndInsertImage(file);
+          input.value = "";
+        }} />
+      </div>
       <Show when={inlineToolbarVisible()}>
         <div
           class="inline-toolbar"

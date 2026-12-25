@@ -59,7 +59,7 @@ func validateDocumentNode(raw []byte, context string, depth int, state *document
 	switch nodeType {
 	case "doc", "paragraph", "bulletList", "listItem", "blockquote":
 		allowed = append(allowed, "content")
-	case "heading", "orderedList", "codeBlock":
+	case "heading", "orderedList", "codeBlock", "image":
 		allowed = append(allowed, "attrs", "content")
 	case "text":
 		allowed = append(allowed, "text", "marks")
@@ -202,6 +202,17 @@ func validateDocumentNode(raw []byte, context string, depth int, state *document
 		}
 		state.text.WriteString(value)
 		state.lastByte = value[len(value)-1]
+	case "image":
+		if context != "inline" { return fmt.Errorf("image node is only valid in inline content") }
+		if err := validateDocumentAttrs(object, nodeType); err != nil { return err }
+		attrs := make(map[string]json.RawMessage)
+		_ = json.Unmarshal(object["attrs"], &attrs)
+		if rawAlt, ok := attrs["alt"]; ok {
+			var alt string
+			if err := json.Unmarshal(rawAlt, &alt); err != nil || len(alt) > 500 { return fmt.Errorf("image alt must be a string of at most 500 bytes") }
+			state.text.WriteString(alt)
+			if alt != "" { state.lastByte = alt[len(alt)-1] }
+		}
 	case "hardBreak":
 		if context != "inline" {
 			return fmt.Errorf("hardBreak node is only valid in inline content")
@@ -261,6 +272,16 @@ func validateDocumentAttrs(object map[string]json.RawMessage, nodeType string) e
 			var start int
 			if err := json.Unmarshal(startRaw, &start); err != nil || start < 1 {
 				return fmt.Errorf("orderedList start must be a positive integer")
+			}
+		}
+	case "image":
+		if err := rejectDocumentKeys(attrs, "attachmentId", "alt", "title"); err != nil { return err }
+		var attachmentID string
+		if err := json.Unmarshal(attrs["attachmentId"], &attachmentID); err != nil || attachmentID == "" || len(attachmentID) > 128 { return fmt.Errorf("image requires a valid attachmentId") }
+		for _, key := range []string{"alt", "title"} {
+			if raw, ok := attrs[key]; ok && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+				var value string
+				if err := json.Unmarshal(raw, &value); err != nil || len(value) > 500 { return fmt.Errorf("image %s must be a string of at most 500 bytes", key) }
 			}
 		}
 	case "codeBlock":

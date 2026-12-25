@@ -121,12 +121,12 @@ Defina a variável no ambiente do serviço (por exemplo, em um arquivo de ambien
 - Desvincular uma localização sem apagar a nota; a API impede remover a última localização e perder o acesso pela árvore.
 - Impedir ciclos na hierarquia.
 - Criar, listar e remover atributos `label`; aplicar herança dos ancestrais ativos e exibir os herdados como somente leitura, com indicação da nota de origem em um painel de detalhes.
-- Anexar, baixar e remover arquivos de até 16 MiB; cada anexo aparece na árvore como uma nota de arquivo independente, com visualização própria (imagens e PDFs são exibidos dentro da interface) e pode ser arrastado para qualquer outra nota ou para a raiz; conteúdos idênticos compartilham blobs SHA-256 entre notas. Em PDFs, o cabeçalho com título e metadados pode ser recolhido para ampliar o conteúdo, e o estado escolhido é lembrado no navegador.
+- Anexar, baixar e remover arquivos de até 16 MiB; cada anexo comum aparece na árvore como uma nota de arquivo independente, com visualização própria (imagens e PDFs são exibidos dentro da interface) e pode ser arrastado para qualquer outra nota ou para a raiz; conteúdos idênticos compartilham blobs SHA-256 entre notas. Em PDFs, o cabeçalho com título e metadados pode ser recolhido para ampliar o conteúdo, e o estado escolhido é lembrado no navegador.
 - Links internos no editor rico: digite `[[` para abrir a lista de notas e filtrar pelo título enquanto escreve; setas navegam, Enter insere e Esc fecha. Também é possível aplicar o link ao texto selecionado. Ao renomear uma nota, o texto dos links internos que apontam para ela é atualizado nos documentos salvos.
 - Baixar backup ZIP consistente com snapshot SQLite e blobs ou exportação portátil JSON com notas, ramificações, atributos, anexos e blobs.
 - Excluir notas logicamente (soft delete), listar a lixeira e restaurar notas sem perder conteúdo ou relações hierárquicas. Excluir uma nota não troca o painel lateral para a lixeira; ele continua mostrando as notas.
 - Pesquisa textual FTS5 por título e conteúdo; documentos ricos mantêm uma projeção textual para indexação.
-- Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, código em linha/bloco, listas, citações e linha horizontal; a barra de formatação é inline e aparece só com texto selecionado; autossalvamento e controle de conflito preservados.
+- Editor rico para notas de texto com parágrafos, títulos, negrito, itálico, tachado, imagens inline (botão, colagem ou arrastar e soltar), código em linha/bloco, listas, citações e linha horizontal; a barra de formatação é inline e aparece só com texto selecionado; autossalvamento e controle de conflito preservados.
 - Editor de código com numeração de linhas, destaque de sintaxe para JavaScript, TypeScript, Python, Go, JSON, HTML, CSS, SQL e YAML, além de seleção manual de linguagem; conteúdo continua em texto simples e ocupa toda a área disponível do editor.
 - Schema de documento ProseMirror v1 validado no backend, com armazenamento separado e compatibilidade com notas de texto existentes.
 - Paginação com limites explícitos nas listagens, metadados nos cabeçalhos e consumo paginado pelo frontend.
@@ -155,10 +155,10 @@ Defina a variável no ambiente do serviço (por exemplo, em um arquivo de ambien
 | GET | `/api/notes/{id}/attributes` | Listar atributos locais |
 | GET | `/api/notes/{id}/inherited-attributes` | Listar atributos herdados dos ancestrais ativos |
 | GET | `/api/notes/{id}/attachments` | Listar anexos posicionados sob a nota |
-| POST | `/api/notes/{id}/attachments` | Enviar um arquivo multipart no campo `file` (máx. 16 MiB) |
+| POST | `/api/notes/{id}/attachments` | Enviar um anexo multipart no campo `file` (máx. 16 MiB); `usage=inline` armazena imagem PNG/JPEG/GIF/WebP inline |
 | GET | `/api/attachments?parentId=<id>` | Listar anexos sob uma nota; sem `parentId`, listar os da raiz |
 | PATCH | `/api/attachments/{id}` | Mover o anexo para outra nota ou para a raiz (`parentId: null`) |
-| GET | `/api/attachments/{id}/download` | Baixar o conteúdo do anexo; `?inline=1` exibe PDFs inline para visualização |
+| GET | `/api/attachments/{id}/download` | Baixar o conteúdo; `?inline=1` exibe PDFs e imagens inline autorizadas |
 | GET | `/api/backup` | Baixar ZIP completo com snapshot SQLite, blobs e manifest |
 | GET | `/api/export` | Baixar ZIP portátil com dados JSON e blobs |
 | DELETE | `/api/attachments/{id}` | Remover a referência e apagar o blob se não houver outras notas usando-o |

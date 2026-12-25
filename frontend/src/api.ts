@@ -39,8 +39,9 @@ export interface ProseMirrorNode {
     | "codeBlock"
     | "horizontalRule"
     | "text"
-    | "hardBreak";
-  attrs?: { level?: number; start?: number; language?: string | null };
+    | "hardBreak"
+    | "image";
+  attrs?: { level?: number; start?: number; language?: string | null; attachmentId?: string; alt?: string | null; title?: string | null };
   content?: ProseMirrorNode[];
   text?: string;
   marks?: ProseMirrorMark[];
@@ -306,6 +307,12 @@ export const api = {
   uploadAttachment(noteId: string, file: File): Promise<Attachment> {
     const form = new FormData();
     form.append("file", file, file.name);
+    return requestForm<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`, form);
+  },
+  uploadInlineImage(noteId: string, file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("usage", "inline");
     return requestForm<Attachment>(`/api/notes/${encodeURIComponent(noteId)}/attachments`, form);
   },
   moveAttachment(id: string, parentId: string | null): Promise<Attachment> {

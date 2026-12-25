@@ -179,3 +179,11 @@ func quoteJSON(value string) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
 }
+
+
+func TestValidateAndProjectDocumentWithInlineImage(t *testing.T) {
+	input := []byte(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Before "},{"type":"image","attrs":{"attachmentId":"attachment-123","alt":"diagram.png"}},{"type":"text","text":" after"}]}]}`)
+	_, projection, err := validateAndProjectDocument(input)
+	if err != nil { t.Fatalf("validate inline image document: %v", err) }
+	if projection != "Before diagram.png after" { t.Fatalf("projection = %q", projection) }
+}
