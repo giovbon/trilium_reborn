@@ -112,7 +112,6 @@ export default function App(props: { onLogout?: () => void } = {}) {
   const [titleOverrides, setTitleOverrides] = createSignal<Record<string, string>>({});
   const [attachmentsByParent, setAttachmentsByParent] = createSignal<Record<string, Attachment[]>>({});
   const [note, setNote] = createSignal<Note | null>(null);
-  const childViewKey = createMemo(() => ({ id: note()?.id, revision: childOrderRevision() }));
   const [title, setTitle] = createSignal("");
   const [content, setContent] = createSignal("");
   const [richDocument, setRichDocument] = createSignal<import("./api").ProseMirrorDocument | null>(null);
@@ -838,6 +837,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     setMessage("");
     try {
       await api.createBranch(parentId, childId);
+      setChildOrderRevision((revision) => revision + 1);
       expandBranchesForNote(parentId);
       await refreshTree();
       const targetCollection = treeCollections()[parentId];
@@ -850,9 +850,10 @@ export default function App(props: { onLogout?: () => void } = {}) {
     }
   }
 
-  async function unlinkBranch(branchId: string) {
+  async function unlinkBranch(branchId: string, parentId?: string) {
     try {
       await api.deleteBranch(branchId);
+      setChildOrderRevision((revision) => revision + 1);
       await refreshTree();
       const currentId = selectedId();
       if (currentId) void loadInheritedAttributes(currentId);
@@ -1340,7 +1341,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={childViewKey()} keyed>{(key) => <Show when={key.id}>{(id) => <ChildNotes id={id()} onOpen={(child) => void openNote(child)} />}</Show>}</Show>
+                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} onOpen={(child) => void openNote(child)} />}</Show>
                 </article>
               </Show>
             }>

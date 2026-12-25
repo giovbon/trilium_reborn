@@ -1,7 +1,7 @@
-import { createSignal, onSettled, For, Show } from "solid-js";
+import { createSignal, onSettled, createEffect, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem, type Attachment } from "../api";
 
-export default function ChildNotes(props: { id: string; onOpen: (id: string) => void }) {
+export default function ChildNotes(props: { id: string; orderRevision?: () => number; onOpen: (id: string) => void }) {
   const [view, setView] = createSignal<NoteView>("grid");
   const [items, setItems] = createSignal<TreeItem[]>([]);
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
@@ -12,21 +12,28 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
   const [error, setError] = createSignal("");
   let alive = true;
   let requestVersion = 0;
-  async function load() {
+  async function load(isRefresh = false) {
     const version = ++requestVersion;
-    setLoading(true); setError("");
+    if (!isRefresh) setLoading(true);
+    setError("");
     try {
       const [setting, page, files] = await Promise.all([api.noteView(props.id), api.treePage(props.id, 50, 0, true), api.attachmentsAt(props.id)]);
       if (!alive || version !== requestVersion) return;
       setView(setting.view); setAttachments(files); setItems(page.items); setTotal(page.total); setReady(true);
     } catch (e) { if (alive && version === requestVersion) setError(e instanceof Error ? e.message : "Falha ao carregar notas"); }
-    finally { if (alive && version === requestVersion) setLoading(false); }
+    finally { if (alive && version === requestVersion) { if (!isRefresh) setLoading(false); } }
   }
   // Solid 2 component bodies are pure: start loading after the render settles.
   onSettled(() => {
     void load();
     return () => { alive = false; requestVersion++; };
   });
+  createEffect(() => {
+    props.orderRevision?.();
+    if (ready()) {
+      void load(true);
+    }
+  }, () => {});
   async function changeView(next: NoteView) {
     if (saving() || next === view()) return;
     setSaving(true); setError("");
@@ -57,21 +64,20 @@ export default function ChildNotes(props: { id: string; onOpen: (id: string) => 
     </div>
     <Show when={error()}><p role="alert">{error()} <button type="button" class="link-button" onClick={() => void load()}>Tentar novamente</button></p></Show>
     <Show when={ready()}>
-      <div class={"child-notes-items child-view-" + view()}>
-        <For each={items()}>{item =>
-          <button type="button" class="child-note" onClick={() => props.onOpen(item.noteId)}>
-            <strong>{item.title || "Sem título"}</strong>
-            <Show when={view() === "grid" && item.preview}><span class="child-note-preview">{item.preview}</span></Show>
-          </button>
-        }</For>
-      </div>
-      <Show when={attachments().length > 0}>
         <div class={"child-notes-items child-view-" + view()}>
-          <For each={attachments()}>{file => <a class="child-note" href={api.attachmentDownloadUrl(file.id)} download={file.fileName}>
-            <strong>📎 {file.fileName}</strong><small>Anexo · {Math.ceil(file.size / 1024)} KB</small>
-          </a>}</For>
+          <For each={items()}>{item =>
+            <button type="button" class="child-note" onClick={() => props.onOpen(item.noteId)}>
+              <strong class="child-note-title">{item.title || "Sem título"}</strong>
+              <Show when={view() === "grid" && item.preview}><span class="child-note-preview">{item.preview}</span></Show>
+            </button>
+          }</For>
+          <For each={attachments()}>{file =>
+            <a class="child-note" href={api.attachmentDownloadUrl(file.id)} download={file.fileName}>
+              <strong class="child-note-title">📎 {file.fileName}</strong>
+              <small class="child-note-meta">Anexo · {Math.ceil(file.size / 1024)} KB</small>
+            </a>
+          }</For>
         </div>
-      </Show>
       <Show when={items().length < total()}><button type="button" class="button button-ghost" disabled={loading()} onClick={() => void more()}>{loading() ? "Carregando…" : "Carregar mais"}</button></Show>
     </Show>
   </section>;
