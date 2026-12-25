@@ -1,7 +1,7 @@
-import { createSignal, onSettled, createEffect, For, Show } from "solid-js";
+import { createSignal, onSettled, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem, type Attachment } from "../api";
 
-export default function ChildNotes(props: { id: string; orderRevision?: () => number; titleOverrides?: () => Record<string, string>; onOpen: (id: string) => void }) {
+export default function ChildNotes(props: { id: string; titleOverrides?: () => Record<string, string>; onOpen: (id: string) => void }) {
   const [view, setView] = createSignal<NoteView>("grid");
   const [items, setItems] = createSignal<TreeItem[]>([]);
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
@@ -28,12 +28,6 @@ export default function ChildNotes(props: { id: string; orderRevision?: () => nu
     void load();
     return () => { alive = false; requestVersion++; };
   });
-  createEffect(() => {
-    props.orderRevision?.();
-    if (ready()) {
-      void load(true);
-    }
-  }, () => {});
   async function changeView(next: NoteView) {
     if (saving() || next === view()) return;
     setSaving(true); setError("");

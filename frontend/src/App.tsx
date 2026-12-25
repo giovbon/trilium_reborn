@@ -715,6 +715,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
             content: "",
             parentId,
           });
+      setChildOrderRevision((revision) => revision + 1);
       if (!parentId) await refreshTree();
       await openNote(created.id);
     } catch (error) {
@@ -735,6 +736,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     if (!(await flushPendingSave())) return;
     try {
       await api.deleteNote(current.id);
+      setChildOrderRevision((revision) => revision + 1);
       cancelAutoSaveTimer();
       noteSession += 1;
       editRevision = 0;
@@ -1343,7 +1345,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} titleOverrides={titleOverrides} onOpen={(child) => void openNote(child)} />}</Show>
+                  <Show when={note()?.id ? `${note()!.id}:${childOrderRevision()}` : undefined} keyed>{(key) => <ChildNotes id={key.slice(0, key.lastIndexOf(":"))} titleOverrides={titleOverrides} onOpen={(child) => void openNote(child)} />}</Show>
                 </article>
               </Show>
             }>
