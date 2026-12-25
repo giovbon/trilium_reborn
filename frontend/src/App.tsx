@@ -533,6 +533,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
         if (session === noteSession && selectedId() === current.id) {
           setNote(saved);
           setTitleOverrides((items) => ({ ...items, [saved.id]: saved.title }));
+          setChildOrderRevision((revision) => revision + 1);
           if (editRevision === revision) {
             setSaveState("saved");
             setMessage("");
@@ -604,6 +605,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
     setContent(remote.content);
     setRichDocument(remote.document ?? null);
     setTitleOverrides((items) => ({ ...items, [remote.id]: remote.title }));
+    setChildOrderRevision((revision) => revision + 1);
     setConflictRemote(null);
     editRevision = 0;
     setSaveState("saved");
@@ -1312,7 +1314,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                   </div>
                 </div>
                 <article class={note()?.type === "code" ? "note-editor code-note" : "note-editor"}>
-                  <input class="title-input" aria-label="Título da nota" placeholder="Sem título" value={title()} onInput={(event) => { setTitle(event.currentTarget.value); markDirty(); }} />
+                  <input class="title-input" aria-label="Título da nota" placeholder="Sem título" value={title()} onInput={(event) => { const value = event.currentTarget.value; setTitle(value); const id = selectedId(); if (id) setTitleOverrides((items) => ({ ...items, [id]: value })); markDirty(); }} />
                   <div class="note-meta">{note()?.updatedAt ? `Atualizada em ${new Date(note()!.updatedAt).toLocaleString("pt-BR")}` : ""}</div>
                   <Show when={note()?.type === "text"} fallback={
                     <Show when={note()?.type === "code"} fallback={
@@ -1341,7 +1343,7 @@ export default function App(props: { onLogout?: () => void } = {}) {
                       onChange={(document) => { setRichDocument(document); markDirty(); }}
                     />
                   </Show>
-                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} onOpen={(child) => void openNote(child)} />}</Show>
+                  <Show when={note()?.id} keyed>{(id) => <ChildNotes id={id} orderRevision={childOrderRevision} titleOverrides={titleOverrides} onOpen={(child) => void openNote(child)} />}</Show>
                 </article>
               </Show>
             }>

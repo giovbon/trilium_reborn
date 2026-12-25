@@ -1,7 +1,7 @@
 import { createSignal, onSettled, createEffect, For, Show } from "solid-js";
 import { api, type NoteView, type TreeItem, type Attachment } from "../api";
 
-export default function ChildNotes(props: { id: string; orderRevision?: () => number; onOpen: (id: string) => void }) {
+export default function ChildNotes(props: { id: string; orderRevision?: () => number; titleOverrides?: () => Record<string, string>; onOpen: (id: string) => void }) {
   const [view, setView] = createSignal<NoteView>("grid");
   const [items, setItems] = createSignal<TreeItem[]>([]);
   const [attachments, setAttachments] = createSignal<Attachment[]>([]);
@@ -67,7 +67,7 @@ export default function ChildNotes(props: { id: string; orderRevision?: () => nu
         <div class={"child-notes-items child-view-" + view()}>
           <For each={items()}>{item =>
             <button type="button" class="child-note" onClick={() => props.onOpen(item.noteId)}>
-              <strong class="child-note-title">{item.title || "Sem título"}</strong>
+              <strong class="child-note-title">{(props.titleOverrides?.()[item.noteId] ?? item.title) || "Sem título"}</strong>
               <Show when={view() === "grid" && item.preview}><span class="child-note-preview">{item.preview}</span></Show>
             </button>
           }</For>
